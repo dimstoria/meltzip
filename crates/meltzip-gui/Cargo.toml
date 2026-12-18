@@ -1,0 +1,21 @@
+[package]
+name = "meltzip-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop GUI and Windows Explorer integration for meltzip (in-place archive extractor)"
+
+[[bin]]
+name = "meltzip-gui"
+path = "src/main.rs"
+
+[dependencies]
+meltzip-core.workspace = true
+slint.workspace = true
+rfd.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "meltzip-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description.workspace = true
+
+[[bin]]
+name = "meltzip"
+path = "src/main.rs"
+
+[dependencies]
+meltzip-core.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+indicatif.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

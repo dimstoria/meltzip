@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/meltzip-core",
+    "crates/meltzip-cli",
+    "crates/meltzip-gui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Crash-safe, in-place archive extractor (ZIP, 7z, TAR, RAR) built in pure Rust"
+
+[workspace.dependencies]
+meltzip-core = { path = "crates/meltzip-core" }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+blake3 = { version = "1", default-features = false, features = ["std", "prefer_intrinsics"] }
+crc32fast = "1"
+tempfile = "3"
+indicatif = "0.17"
+
+# Pure-Rust archive & compression crates
+zip = { version = "9", default-features = false, features = [
+    "deflate-flate2-zlib-rs",
+    "bzip2",
+    "lzma",
+    "xz",
+    "ppmd",
+    "aes-crypto",
+] }
+sevenz-rust2 = { version = "0.27", features = ["deflate"] }
+unrar-rs = { version = "0.14", default-features = false, features = ["crypto-rust"] }
+tar = "0.4"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz", "encoder"] }
+ruzstd = "0.8"
+
+# Desktop GUI (Slint + native Windows file dialogs)
+slint = { version = "1.19", default-features = false, features = [
+    "compat-1-2",
+    "std",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+] }
+slint-build = "1.19"
+rfd = "0.18"
+
+# Windows Win32 APIs (sparse files, hole-punching, disk space, volume info, console, registry)
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Registry",
+    "Win32_System_Time",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

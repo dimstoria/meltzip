@@ -1,0 +1,775 @@
+import {
+    Button,
+    CheckBox,
+    ComboBox,
+    LineEdit,
+    Palette,
+    ProgressIndicator,
+    ScrollView,
+    Spinner,
+} from "std-widgets.slint";
+
+component MetricItem inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> label-color;
+    in property <color> value-color;
+
+    spacing: 2px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+
+    Text {
+        text: root.label;
+        font-size: 11px;
+        color: root.label-color;
+        overflow: elide;
+        min-width: 0px;
+    }
+
+    Text {
+        text: root.value;
+        font-size: 13px;
+        font-weight: 600;
+        color: root.value-color;
+        overflow: elide;
+        min-width: 0px;
+    }
+}
+
+component Banner inherits Rectangle {
+    in property <string> text;
+    in property <color> fill;
+    in property <color> stroke;
+    in property <color> text-color;
+
+    background: root.fill;
+    border-color: root.stroke;
+    border-width: 1px;
+    border-radius: 6px;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+
+        Text {
+            text: root.text;
+            color: root.text-color;
+            font-size: 12px;
+            wrap: word-wrap;
+            min-width: 0px;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "MeltZip — In-Place Archive Extractor";
+    icon: @image-url("icon.png");
+    preferred-width: 650px;
+    preferred-height: 640px;
+    min-width: 560px;
+    min-height: 500px;
+    background: Palette.background;
+
+    private property <bool> is-dark: Palette.color-scheme == ColorScheme.dark;
+    private property <color> muted-fg: root.is-dark ? #a6a6a6 : #5c5c5c;
+    private property <color> card-bg: root.is-dark ? #262626 : #ffffff;
+    private property <color> card-border: root.is-dark ? #3a3a3a : #e0e0e0;
+
+    private property <color> ok-bg: root.is-dark ? #143321 : #e8f5ec;
+    private property <color> ok-border: root.is-dark ? #24633e : #a7d7b8;
+    private property <color> ok-fg: root.is-dark ? #8be0a9 : #165b33;
+
+    private property <color> warn-bg: root.is-dark ? #362812 : #fff6e5;
+    private property <color> warn-border: root.is-dark ? #6e4f1d : #f0cf8c;
+    private property <color> warn-fg: root.is-dark ? #f5cb75 : #7a4f06;
+
+    private property <color> err-bg: root.is-dark ? #3b1818 : #fdecec;
+    private property <color> err-border: root.is-dark ? #7a2d2d : #f0b2b2;
+    private property <color> err-fg: root.is-dark ? #f79c9c : #8a1f1f;
+
+    private property <color> info-bg: root.is-dark ? #15283d : #eaf3fc;
+    private property <color> info-border: root.is-dark ? #29507a : #b3d2f2;
+    private property <color> info-fg: root.is-dark ? #8fc2f7 : #16497a;
+
+    // Context menu state
+    in-out property <bool> menu-installed: false;
+    in-out property <string> menu-note: "";
+    in-out property <bool> menu-note-is-error: false;
+
+    // Path selection
+    in-out property <string> archive-path: "";
+    in-out property <string> output-dir: "";
+    in-out property <bool> dialog-open: false;
+
+    // Password
+    in-out property <bool> show-password-row: false;
+    in-out property <string> password: "";
+
+    // Inspection state
+    in-out property <bool> is-checking: false;
+    in-out property <bool> has-report: false;
+    in-out property <string> check-error: "";
+    in-out property <string> report-format: "";
+    in-out property <string> report-entries: "";
+    in-out property <string> report-archive-size: "";
+    in-out property <string> report-uncompressed: "";
+    in-out property <string> report-strategy: "";
+    in-out property <string> report-free-space: "";
+    in-out property <string> report-extra-needed: "";
+    in-out property <string> report-normal-needed: "";
+    // 0 = unknown, 1 = fits, 2 = insufficient
+    in-out property <int> report-fits-state: 0;
+    in-out property <string> report-fits-label: "";
+    in-out property <string> report-warnings: "";
+    in-out property <bool> has-pending-journal: false;
+    in-out property <string> pending-summary: "";
+
+    // Extraction options
+    in-out property <bool> opt-fast: false;
+    in-out property <bool> opt-verify: true;
+    in-out property <bool> opt-skip-damaged: false;
+    in-out property <bool> opt-preserve-mtime: true;
+    in-out property <int> opt-overwrite-index: 0;
+    in-out property <int> opt-threads-index: 0;
+
+    // Progress & result state
+    in-out property <bool> is-running: false;
+    in-out property <bool> is-cancelling: false;
+    in-out property <bool> show-progress: false;
+    in-out property <string> progress-title: "";
+    in-out property <string> elapsed-text: "";
+    in-out property <float> progress-fraction: 0.0;
+    in-out property <bool> progress-indeterminate: false;
+    in-out property <string> progress-current-file: "";
+    in-out property <string> progress-count-text: "";
+    in-out property <bool> show-shrink-bar: false;
+    in-out property <float> archive-remaining-fraction: 1.0;
+    in-out property <string> archive-shrink-text: "";
+    // 0 = none, 1 = ok, 2 = warn, 3 = error
+    in-out property <int> result-kind: 0;
+    in-out property <string> result-message: "";
+
+    // Action readiness
+    in-out property <bool> can-extract: false;
+    in-out property <bool> can-open-folder: false;
+
+    // Callbacks handled in Rust
+    callback toggle-context-menu();
+    callback pick-archive();
+    callback pick-output-dir();
+    callback set-output-here();
+    callback set-output-to-folder();
+    callback recheck();
+    callback toggle-password-row();
+    callback extract-or-cancel();
+    callback open-output-folder();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Pinned Header
+        Rectangle {
+            background: root.card-bg;
+
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        spacing: 1px;
+                        alignment: center;
+
+                        Text {
+                            text: "MeltZip";
+                            font-size: 20px;
+                            font-weight: 700;
+                            color: Palette.foreground;
+                        }
+
+                        Text {
+                            text: "Ekstraktor arsip in-place (hemat ruang disk)";
+                            font-size: 11px;
+                            color: root.muted-fg;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+
+                        Button {
+                            text: root.menu-installed ? "Hapus Menu Klik Kanan" : "Pasang Menu Klik Kanan";
+                            enabled: !root.is-running;
+                            clicked => { root.toggle-context-menu(); }
+                        }
+                    }
+                }
+
+                if root.menu-note != "" : Banner {
+                    text: root.menu-note;
+                    fill: root.menu-note-is-error ? root.err-bg : root.info-bg;
+                    stroke: root.menu-note-is-error ? root.err-border : root.info-border;
+                    text-color: root.menu-note-is-error ? root.err-fg : root.info-fg;
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: root.card-border;
+        }
+
+        // Scrollable Content
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                // 1. Archive & Output Card
+                Rectangle {
+                    background: root.card-bg;
+                    border-color: root.card-border;
+                    border-width: 1px;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            Text {
+                                text: "Arsip";
+                                width: 56px;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Palette.foreground;
+                                vertical-alignment: center;
+                            }
+
+                            LineEdit {
+                                text <=> root.archive-path;
+                                placeholder-text: "Pilih file .zip, .7z, .rar, .tar, .001...";
+                                read-only: true;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                            }
+
+                            Button {
+                                text: "Pilih Arsip...";
+                                enabled: !root.is-running && !root.dialog-open;
+                                clicked => { root.pick-archive(); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            Text {
+                                text: "Tujuan";
+                                width: 56px;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Palette.foreground;
+                                vertical-alignment: center;
+                            }
+
+                            LineEdit {
+                                text <=> root.output-dir;
+                                placeholder-text: "Folder tujuan ekstraksi...";
+                                enabled: !root.is-running && !root.has-pending-journal;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                accepted => { root.recheck(); }
+                            }
+
+                            Button {
+                                text: "Ubah...";
+                                enabled: !root.is-running && !root.dialog-open && !root.has-pending-journal;
+                                clicked => { root.pick-output-dir(); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            Rectangle { width: 56px; }
+
+                            Button {
+                                text: "Di sini";
+                                enabled: root.archive-path != "" && !root.is-running && !root.has-pending-journal;
+                                clicked => { root.set-output-here(); }
+                            }
+
+                            Button {
+                                text: "Ke folder arsip";
+                                enabled: root.archive-path != "" && !root.is-running && !root.has-pending-journal;
+                                clicked => { root.set-output-to-folder(); }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            Button {
+                                text: root.show-password-row ? "Sembunyikan Password" : "Password...";
+                                enabled: !root.is-running;
+                                clicked => { root.toggle-password-row(); }
+                            }
+
+                            Button {
+                                text: "Cek Ulang";
+                                enabled: root.archive-path != "" && !root.is-running && !root.is-checking;
+                                clicked => { root.recheck(); }
+                            }
+                        }
+
+                        if root.show-password-row : HorizontalLayout {
+                            spacing: 8px;
+                            padding-top: 2px;
+
+                            Text {
+                                text: "Sandi";
+                                width: 56px;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Palette.foreground;
+                                vertical-alignment: center;
+                            }
+
+                            LineEdit {
+                                text <=> root.password;
+                                placeholder-text: "Masukkan password arsip terenkripsi...";
+                                input-type: InputType.password;
+                                enabled: !root.is-running;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                accepted => { root.recheck(); }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Inspection Summary Card
+                if root.is-checking || root.has-report || root.check-error != "" : Rectangle {
+                    background: root.card-bg;
+                    border-color: root.card-border;
+                    border-width: 1px;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+
+                        if root.is-checking : HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+
+                            Spinner {
+                                indeterminate: true;
+                                width: 18px;
+                                height: 18px;
+                            }
+
+                            Text {
+                                text: "Memeriksa arsip & estimasi ruang disk...";
+                                font-size: 12px;
+                                color: root.muted-fg;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if !root.is-checking && root.check-error != "" : Banner {
+                            text: root.check-error;
+                            fill: root.err-bg;
+                            stroke: root.err-border;
+                            text-color: root.err-fg;
+                        }
+
+                        if !root.is-checking && root.has-report : VerticalLayout {
+                            spacing: 10px;
+
+                            if root.has-pending-journal : Banner {
+                                text: root.pending-summary;
+                                fill: root.info-bg;
+                                stroke: root.info-border;
+                                text-color: root.info-fg;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 12px;
+
+                                MetricItem {
+                                    label: "Format";
+                                    value: root.report-format;
+                                    label-color: root.muted-fg;
+                                    value-color: Palette.foreground;
+                                }
+
+                                MetricItem {
+                                    label: "Isi Arsip";
+                                    value: root.report-entries;
+                                    label-color: root.muted-fg;
+                                    value-color: Palette.foreground;
+                                }
+
+                                MetricItem {
+                                    label: "Ukuran Arsip";
+                                    value: root.report-archive-size;
+                                    label-color: root.muted-fg;
+                                    value-color: Palette.foreground;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 12px;
+
+                                MetricItem {
+                                    label: "Ukuran Ekstrak";
+                                    value: root.report-uncompressed;
+                                    label-color: root.muted-fg;
+                                    value-color: Palette.foreground;
+                                }
+
+                                MetricItem {
+                                    label: "Strategi";
+                                    value: root.report-strategy;
+                                    label-color: root.muted-fg;
+                                    value-color: Palette.foreground;
+                                }
+
+                                MetricItem {
+                                    label: "Ruang Bebas";
+                                    value: root.report-free-space;
+                                    label-color: root.muted-fg;
+                                    value-color: Palette.foreground;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: root.card-border;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Text {
+                                    text: "Ekstra ruang dibutuhkan: " + root.report-extra-needed
+                                        + "   •   Ekstrak biasa: " + root.report-normal-needed;
+                                    font-size: 12px;
+                                    color: Palette.foreground;
+                                    vertical-alignment: center;
+                                    wrap: word-wrap;
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                }
+
+                                if root.report-fits-label != "" : Rectangle {
+                                    background: root.report-fits-state == 1 ? root.ok-bg
+                                        : root.report-fits-state == 2 ? root.err-bg
+                                        : root.info-bg;
+                                    border-color: root.report-fits-state == 1 ? root.ok-border
+                                        : root.report-fits-state == 2 ? root.err-border
+                                        : root.info-border;
+                                    border-width: 1px;
+                                    border-radius: 10px;
+
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        padding-top: 3px;
+                                        padding-bottom: 3px;
+
+                                        Text {
+                                            text: root.report-fits-label;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: root.report-fits-state == 1 ? root.ok-fg
+                                                : root.report-fits-state == 2 ? root.err-fg
+                                                : root.info-fg;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.report-warnings != "" : Banner {
+                                text: root.report-warnings;
+                                fill: root.warn-bg;
+                                stroke: root.warn-border;
+                                text-color: root.warn-fg;
+                            }
+                        }
+                    }
+                }
+
+                // 3. Options Card
+                Rectangle {
+                    background: root.card-bg;
+                    border-color: root.card-border;
+                    border-width: 1px;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Opsi Ekstraksi";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Palette.foreground;
+                        }
+
+                        CheckBox {
+                            text: "Mode cepat (--fast) — tanpa fsync per file (~3× lebih cepat dari WinRAR)";
+                            checked <=> root.opt-fast;
+                            enabled: !root.is-running;
+                        }
+
+                        CheckBox {
+                            text: "Verifikasi BLAKE3 read-back sebelum memotong arsip";
+                            checked <=> root.opt-verify;
+                            enabled: !root.is-running;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 16px;
+
+                            CheckBox {
+                                text: "Lewati file rusak";
+                                checked <=> root.opt-skip-damaged;
+                                enabled: !root.is-running;
+                                horizontal-stretch: 1;
+                            }
+
+                            CheckBox {
+                                text: "Pertahankan waktu ubah (mtime)";
+                                checked <=> root.opt-preserve-mtime;
+                                enabled: !root.is-running;
+                                horizontal-stretch: 1;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 16px;
+                            padding-top: 2px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                horizontal-stretch: 1;
+
+                                Text {
+                                    text: "Jika file ada:";
+                                    font-size: 12px;
+                                    color: root.muted-fg;
+                                    vertical-alignment: center;
+                                }
+
+                                ComboBox {
+                                    model: ["Tolak (aman)", "Timpa", "Lewati yang ada"];
+                                    current-index <=> root.opt-overwrite-index;
+                                    enabled: !root.is-running;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                horizontal-stretch: 1;
+
+                                Text {
+                                    text: "Thread ZIP:";
+                                    font-size: 12px;
+                                    color: root.muted-fg;
+                                    vertical-alignment: center;
+                                }
+
+                                ComboBox {
+                                    model: ["Auto (maks 4)", "1 (hemat disk maks)"];
+                                    current-index <=> root.opt-threads-index;
+                                    enabled: !root.is-running;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Progress & Result Card
+                if root.show-progress || root.result-kind != 0 : Rectangle {
+                    background: root.card-bg;
+                    border-color: root.card-border;
+                    border-width: 1px;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+
+                        if root.show-progress : VerticalLayout {
+                            spacing: 6px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Text {
+                                    text: root.progress-title;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Palette.foreground;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                    min-width: 0px;
+                                }
+
+                                Text {
+                                    text: root.elapsed-text;
+                                    font-size: 12px;
+                                    color: root.muted-fg;
+                                }
+                            }
+
+                            ProgressIndicator {
+                                progress: root.progress-fraction;
+                                indeterminate: root.progress-indeterminate;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                Text {
+                                    text: root.progress-current-file;
+                                    font-size: 11px;
+                                    color: root.muted-fg;
+                                    overflow: elide;
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                }
+
+                                Text {
+                                    text: root.progress-count-text;
+                                    font-size: 11px;
+                                    color: root.muted-fg;
+                                }
+                            }
+
+                            if root.show-shrink-bar : VerticalLayout {
+                                spacing: 4px;
+                                padding-top: 4px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: "Sisa arsip asli";
+                                        font-size: 11px;
+                                        color: root.muted-fg;
+                                    }
+
+                                    Text {
+                                        text: root.archive-shrink-text;
+                                        font-size: 11px;
+                                        color: root.muted-fg;
+                                        horizontal-alignment: right;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                        min-width: 0px;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: root.card-border;
+                                    clip: true;
+
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        height: parent.height;
+                                        width: parent.width * Math.clamp(root.archive-remaining-fraction, 0.0, 1.0);
+                                        border-radius: 4px;
+                                        background: Palette.accent-background;
+
+                                        animate width { duration: 140ms; }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.result-kind != 0 : Banner {
+                            text: root.result-message;
+                            fill: root.result-kind == 1 ? root.ok-bg
+                                : root.result-kind == 2 ? root.warn-bg
+                                : root.err-bg;
+                            stroke: root.result-kind == 1 ? root.ok-border
+                                : root.result-kind == 2 ? root.warn-border
+                                : root.err-border;
+                            text-color: root.result-kind == 1 ? root.ok-fg
+                                : root.result-kind == 2 ? root.warn-fg
+                                : root.err-fg;
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: root.card-border;
+        }
+
+        // Pinned Footer
+        Rectangle {
+            background: root.card-bg;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 12px;
+
+                Text {
+                    text: root.opt-fast
+                        ? "Arsip asli diperkecil & dihapus permanen (tidak ke Recycle Bin). Mode cepat tidak tahan mati listrik mendadak."
+                        : "Arsip asli diperkecil & dihapus permanen (tidak masuk Recycle Bin).";
+                    font-size: 11px;
+                    color: root.muted-fg;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                }
+
+                if root.can-open-folder && !root.is-running : Button {
+                    text: "Buka Folder";
+                    clicked => { root.open-output-folder(); }
+                }
+
+                Button {
+                    text: root.is-running
+                        ? (root.is-cancelling ? "Membatalkan..." : "Batal Aman")
+                        : (root.has-pending-journal ? "Lanjutkan Resume" : "Ekstrak In-Place");
+                    primary: !root.is-running;
+                    enabled: root.is-running ? !root.is-cancelling : root.can-extract;
+                    clicked => { root.extract-or-cancel(); }
+                }
+            }
+        }
+    }
+}
