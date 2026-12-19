@@ -35,7 +35,9 @@
 
 ---
 
-Instead of requiring double the disk space (archive + extracted contents), **MeltZip** progressively shrinks and deletes the source archive as entries are safely flushed and verified. It ships as a desktop GUI ([Slint](https://slint.dev/)), a standalone CLI, and a Windows Explorer right-click extension.
+> *"Honestly? Zero clue how to vibe-code — just said 'let's wing it,' stayed curious, and sent it anyway."*
+
+**MeltZip** is a crash-safe, **in-place** archive extractor for Windows that started as a hands-on experiment to ship something genuinely fast and useful from scratch. Instead of requiring double the disk space (archive + extracted contents), it progressively shrinks and deletes the source archive as entries are safely flushed and verified — backed by an automated test suite, crash-resume stress tests, and public GitHub Actions builds. It ships as a desktop GUI ([Slint](https://slint.dev/)), a standalone CLI, and a Windows Explorer right-click extension.
 
 > [!WARNING]
 > **In-place extraction permanently removes the source archive** as files are extracted — it does **not** move files to the Recycle Bin. Selecting a Windows Explorer context-menu item always opens the preview window first so you confirm before extraction begins.
@@ -174,12 +176,6 @@ cargo build --release -p meltzip-cli -p meltzip-gui -p meltzip-shell
 - **Privacy:** MeltZip runs **100% offline** with zero telemetry, analytics, crash reporting, or network calls.
 - **Security:** See [SECURITY.md](SECURITY.md) for vulnerability reporting and safety guarantees.
 - **Code Signing Policy:** See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for CI build provenance, maintainer roles, and signing status.
-
-## A Note from the Maker
-
-> *"Honestly? Zero clue how to vibe-code — just said 'let's wing it,' stayed curious, and sent it anyway."*
->
-> MeltZip started as an experiment to see if I could actually ship a fast, useful Windows tool from scratch. That said, everything here is verified by an automated test suite, crash-resume stress tests, and public GitHub Actions builds — so if you spot a bug or have an idea, issues and PRs are always welcome!
 
 ## License
 
