@@ -22,7 +22,7 @@
 
 ---
 
-Instead of requiring double the disk space (archive + extracted contents), **MeltZip** progressively shrinks and deletes the source archive as files are safely flushed and verified. Inspired by [HatchZip](https://github.com/xevrion/hatchzip).
+Instead of requiring double the disk space (archive + extracted contents), **MeltZip** progressively shrinks and deletes the source archive as files are safely flushed and verified.
 
 > [!WARNING]
 > **In-place extraction permanently removes the source archive** as entries are extracted (it does **not** move files to the Recycle Bin). Clicking a Windows Explorer context-menu item always opens the preview window first.
@@ -142,3 +142,6 @@ Workspace source code (`meltzip-core`, `meltzip-cli`, `meltzip-gui`, `meltzip-sh
 - **Installer ([Inno Setup](https://jrsoftware.org/isinfo.php))**: `installer/meltzip.iss` compiles with Inno Setup 6 (free for personal/non-commercial use; check Inno Setup's license for commercial distribution).
 - **RAR extraction ([`unrar-rs`](https://crates.io/crates/unrar-rs))**: Per its UnRAR license notice:
   > UnRAR source code may be used in any software to handle RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible archiver and to re-create RAR compression algorithm, which is proprietary.
+
+## Acknowledgments
+Concept inspired by [HatchZip](https://github.com/xevrion/hatchzip).
