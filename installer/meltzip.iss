@@ -1,7 +1,7 @@
 ; Inno Setup 6 installer script for meltzip (Windows x64, zero-Admin per-user install)
 
 #define MyAppName "MeltZip"
-#define MyAppVersion "0.2.1"
+#define MyAppVersion "0.2.2"
 #define MyAppPublisher "DmsLabs"
 #define MyAppExeName "meltzip-gui.exe"
 
