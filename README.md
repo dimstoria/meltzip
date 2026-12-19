@@ -27,6 +27,18 @@ Instead of requiring double the disk space (archive + extracted contents), **Mel
 > [!WARNING]
 > **In-place extraction permanently removes the source archive** as entries are extracted (it does **not** move files to the Recycle Bin). Clicking a Windows Explorer context-menu item always opens the preview window first.
 
+## How It Works
+
+Instead of keeping the full archive until the end, MeltZip saves a tiny index sidecar (`.meltzip-tail` + `.meltzip-journal`), extracts from the **back to the front**, verifies each file with **BLAKE3**, and immediately truncates the freed tail (or punches NTFS sparse holes for forward-only TAR / solid streams):
+
+<p align="center">
+  <img src="docs/how-it-works.gif" alt="Animation comparing traditional archive extraction vs MeltZip in-place reverse truncation" />
+</p>
+
+<p align="center">
+  <sub><a href="docs/how-it-works.mp4">Download HD video (MP4, 1280×680)</a></sub>
+</p>
+
 ## Benchmark
 
 Measured on a **538.62 MiB** ZIP archive (31 files, NTFS SSD, Windows 11, 3 pre-flushed runs; verified 31/31 files, 0 SHA-256 mismatches, 0 `mtime` diffs):
