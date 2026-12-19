@@ -4,23 +4,21 @@
 
 # MeltZip
 
-**A crash-safe, in-place archive extractor for Windows — built in pure Rust.**
-
-<sub>Free up space as you extract. Zero double disk usage. Zero external runtimes.</sub>
-
-<br /><br />
-
-<a href="https://github.com/dimstoria/meltzip/actions/workflows/ci.yml"><img src="https://github.com/dimstoria/meltzip/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-<a href="https://github.com/dimstoria/meltzip/releases/latest"><img src="https://img.shields.io/github/v/release/dimstoria/meltzip?display_name=tag&color=2563eb" alt="Latest Release" /></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981.svg" alt="MIT License" /></a>
-<img src="https://img.shields.io/badge/platform-Windows%20x64-0078D6.svg" alt="Windows x64" />
-<a href="https://slint.dev/"><img src="https://img.shields.io/badge/Made%20with-Slint-2379F4.svg" alt="Made with Slint" /></a>
-
-<br />
-
-<h3><a href="https://github.com/dimstoria/meltzip/releases/latest">⬇ Download for Windows (Installer &amp; CLI)</a></h3>
+<p>
+  <strong>A crash-safe, in-place archive extractor for Windows — built in pure Rust.</strong><br />
+  <sub>Free up space as you extract. Zero double disk usage. Zero external runtimes.</sub>
+</p>
 
 <p>
+  <a href="https://github.com/dimstoria/meltzip/actions/workflows/ci.yml"><img src="https://github.com/dimstoria/meltzip/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/dimstoria/meltzip/releases/latest"><img src="https://img.shields.io/github/v/release/dimstoria/meltzip?display_name=tag&color=2563eb" alt="Latest Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10b981.svg" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D6.svg" alt="Windows x64" />
+  <a href="https://slint.dev/"><img src="https://img.shields.io/badge/Made%20with-Slint-2379F4.svg" alt="Made with Slint" /></a>
+</p>
+
+<p>
+  <a href="https://github.com/dimstoria/meltzip/releases/latest"><strong>⬇ Download for Windows (Installer &amp; CLI)</strong></a><br />
   <a href="#how-it-works">How It Works</a> ·
   <a href="#benchmark">Benchmark</a> ·
   <a href="#supported-formats">Formats</a> ·
