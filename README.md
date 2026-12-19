@@ -35,10 +35,6 @@ Instead of keeping the full archive until the end, MeltZip saves a tiny index si
   <img src="docs/how-it-works.gif" alt="Animation comparing traditional archive extraction vs MeltZip in-place reverse truncation" />
 </p>
 
-<p align="center">
-  <sub><a href="docs/how-it-works.mp4">Download HD video (MP4, 1280×680)</a></sub>
-</p>
-
 ## Benchmark
 
 Measured on a **538.62 MiB** ZIP archive (31 files, NTFS SSD, Windows 11, 3 pre-flushed runs; verified 31/31 files, 0 SHA-256 mismatches, 0 `mtime` diffs):
