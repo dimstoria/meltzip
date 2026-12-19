@@ -1,20 +1,27 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod context_menu;
+mod settings;
 
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::process::Command;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use slint::{CloseRequestResponse, ComponentHandle, SharedString, Timer, TimerMode, Weak};
 use meltzip_core::error::MeltzipError;
 use meltzip_core::formats::{ExtractOptions, ExtractOutcome, OverwritePolicy, ProgressEvent};
 use meltzip_core::plan::{ArchiveReport, ExtractionStrategy};
-use meltzip_core::{CheckOptions, check_archive, extract_archive};
+use meltzip_core::{CheckOptions, check_archive, extract_archive, list_archive};
+use settings::UserSettings;
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+use slint::{
+    CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode,
+    VecModel, Weak,
+};
 
 slint::include_modules!();
 
@@ -136,6 +143,67 @@ fn main() -> ExitCode {
     let state = Arc::new(AppState::new());
     ui.set_menu_installed(context_menu::is_installed());
 
+    // Restore persisted extraction preferences.
+    let saved = UserSettings::load();
+    ui.set_opt_fast(saved.fast);
+    ui.set_opt_verify(saved.verify);
+    ui.set_opt_skip_damaged(saved.skip_damaged);
+    ui.set_opt_preserve_mtime(saved.preserve_mtime);
+    ui.set_opt_overwrite_index(saved.overwrite_index);
+    ui.set_opt_threads_index(saved.threads_index);
+
+    // Save preferences whenever an option changes.
+    {
+        let weak = ui.as_weak();
+        ui.on_options_changed(move || {
+            let Some(w) = weak.upgrade() else { return };
+            UserSettings {
+                fast: w.get_opt_fast(),
+                verify: w.get_opt_verify(),
+                skip_damaged: w.get_opt_skip_damaged(),
+                preserve_mtime: w.get_opt_preserve_mtime(),
+                overwrite_index: w.get_opt_overwrite_index(),
+                threads_index: w.get_opt_threads_index(),
+            }
+            .save();
+        });
+    }
+
+    // Native drag-and-drop via Slint's winit 0.30 window event hook.
+    {
+        let weak = ui.as_weak();
+        let st = Arc::clone(&state);
+        ui.window().on_winit_window_event(move |_win, event| {
+            match event {
+                WindowEvent::HoveredFile(_) => {
+                    if let Some(w) = weak.upgrade()
+                        && !w.get_is_running()
+                    {
+                        w.set_is_drag_hover(true);
+                    }
+                    EventResult::Propagate
+                }
+                WindowEvent::HoveredFileCancelled => {
+                    if let Some(w) = weak.upgrade() {
+                        w.set_is_drag_hover(false);
+                    }
+                    EventResult::Propagate
+                }
+                WindowEvent::DroppedFile(path) => {
+                    let dropped = path.clone();
+                    if let Some(w) = weak.upgrade() {
+                        w.set_is_drag_hover(false);
+                        if !w.get_is_running() && dropped.is_file() {
+                            select_archive(&w, &st, &dropped, TargetMode::ToFolder);
+                        }
+                    }
+                    EventResult::PreventDefault
+                }
+                _ => EventResult::Propagate,
+            }
+        });
+    }
+
     // Keep elapsed timer ticking smoothly during extraction of large single entries.
     let elapsed_timer = Timer::default();
     {
@@ -247,11 +315,7 @@ fn main() -> ExitCode {
                 let _ = weak_cb.upgrade_in_event_loop(move |w| {
                     w.set_dialog_open(false);
                     if let Some(path) = picked {
-                        let out = default_output_dir(&path, TargetMode::ToFolder);
-                        w.set_archive_path(path.to_string_lossy().as_ref().into());
-                        w.set_output_dir(out.to_string_lossy().as_ref().into());
-                        clear_result(&w);
-                        trigger_check(&w, &st_cb, false);
+                        select_archive(&w, &st_cb, &path, TargetMode::ToFolder);
                     }
                 });
             });
@@ -340,9 +404,26 @@ fn main() -> ExitCode {
     {
         let weak = ui.as_weak();
         let st = Arc::clone(&state);
+        ui.on_toggle_entries(move || {
+            let Some(w) = weak.upgrade() else { return };
+            if w.get_show_entries() {
+                w.set_show_entries(false);
+                return;
+            }
+            w.set_show_entries(true);
+            if w.get_entry_rows().row_count() > 0 && w.get_list_error().is_empty() {
+                return;
+            }
+            trigger_list(&w, &st);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let st = Arc::clone(&state);
         ui.on_recheck(move || {
             if let Some(w) = weak.upgrade() {
                 clear_result(&w);
+                clear_entries(&w, &st);
                 trigger_check(&w, &st, false);
             }
         });
@@ -394,10 +475,7 @@ fn main() -> ExitCode {
 
     // Populate initial archive if launched from Explorer context menu or CLI arg.
     if let Some(archive) = initial_archive {
-        let out = default_output_dir(&archive, initial_mode);
-        ui.set_archive_path(archive.to_string_lossy().as_ref().into());
-        ui.set_output_dir(out.to_string_lossy().as_ref().into());
-        trigger_check(&ui, &state, false);
+        select_archive(&ui, &state, &archive, initial_mode);
     }
 
     let run_res = ui.run();
@@ -412,6 +490,7 @@ fn main() -> ExitCode {
 
 struct AppState {
     check_seq: AtomicU64,
+    list_seq: AtomicU64,
     cancel_flag: Arc<AtomicBool>,
     started_at: Mutex<Option<Instant>>,
     original_archive_size: AtomicU64,
@@ -422,6 +501,7 @@ impl AppState {
     fn new() -> Self {
         Self {
             check_seq: AtomicU64::new(0),
+            list_seq: AtomicU64::new(0),
             cancel_flag: Arc::new(AtomicBool::new(false)),
             started_at: Mutex::new(None),
             original_archive_size: AtomicU64::new(0),
@@ -445,6 +525,84 @@ fn clear_result(w: &MainWindow) {
     w.set_result_kind(0);
     w.set_result_message("".into());
     w.set_can_open_folder(false);
+}
+
+fn clear_entries(w: &MainWindow, state: &Arc<AppState>) {
+    state.list_seq.fetch_add(1, Ordering::AcqRel);
+    w.set_show_entries(false);
+    w.set_is_listing(false);
+    w.set_list_error("".into());
+    w.set_list_summary("".into());
+    w.set_entry_rows(ModelRc::new(VecModel::<ArchiveEntryRow>::default()));
+}
+
+fn select_archive(w: &MainWindow, state: &Arc<AppState>, path: &Path, mode: TargetMode) {
+    let out = default_output_dir(path, mode);
+    w.set_archive_path(path.to_string_lossy().as_ref().into());
+    w.set_output_dir(out.to_string_lossy().as_ref().into());
+    clear_result(w);
+    clear_entries(w, state);
+    trigger_check(w, state, false);
+}
+
+fn trigger_list(w: &MainWindow, state: &Arc<AppState>) {
+    let archive_str = w.get_archive_path().to_string();
+    if archive_str.is_empty() {
+        return;
+    }
+    let archive = PathBuf::from(archive_str);
+    let password = {
+        let pw = w.get_password().to_string();
+        if pw.is_empty() { None } else { Some(pw) }
+    };
+    let seq = state.list_seq.fetch_add(1, Ordering::AcqRel) + 1;
+    w.set_is_listing(true);
+    w.set_list_error("".into());
+    w.set_list_summary("".into());
+
+    let weak = w.as_weak();
+    let st = Arc::clone(state);
+    std::thread::spawn(move || {
+        let res = list_archive(&archive, &password);
+        let _ = weak.upgrade_in_event_loop(move |w| {
+            if st.list_seq.load(Ordering::Acquire) != seq || !w.get_show_entries() {
+                return;
+            }
+            w.set_is_listing(false);
+            match res {
+                Ok(entries) => {
+                    let count = entries.len();
+                    let rows: Vec<ArchiveEntryRow> = entries
+                        .into_iter()
+                        .map(|e| ArchiveEntryRow {
+                            name: e.name.into(),
+                            size: if e.is_dir {
+                                "—".into()
+                            } else {
+                                e.uncompressed_size
+                                    .map(format_bytes)
+                                    .unwrap_or_else(|| "?".into())
+                                    .into()
+                            },
+                            method: e.method.into(),
+                            is_dir: e.is_dir,
+                            encrypted: e.encrypted,
+                        })
+                        .collect();
+                    w.set_list_summary(format!("Menampilkan {count} entri:").into());
+                    w.set_entry_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+                }
+                Err(err) => {
+                    if matches!(err, MeltzipError::PasswordRequired(_)) {
+                        w.set_show_password_row(true);
+                        w.set_list_error("Password dibutuhkan untuk melihat daftar isi arsip.".into());
+                    } else {
+                        w.set_list_error(err.to_string().into());
+                    }
+                }
+            }
+        });
+    });
 }
 
 fn trigger_check(w: &MainWindow, state: &Arc<AppState>, preserve_result: bool) {
@@ -599,6 +757,35 @@ fn apply_report(w: &MainWindow, state: &Arc<AppState>, report: &ArchiveReport) {
     w.set_report_normal_needed(normal_label.into());
     w.set_report_fits_state(fits_state);
     w.set_report_fits_label(fits_label.into());
+    let solid_info = if !report.solid_blocks.is_empty() {
+        let progressive = report
+            .solid_blocks
+            .iter()
+            .filter(|b| b.supports_progressive_free)
+            .count();
+        let total_pts: usize = report
+            .solid_blocks
+            .iter()
+            .filter_map(|b| b.restart_points)
+            .sum();
+        if progressive > 0 {
+            format!(
+                "7z solid besar: {} blok ({} mendukung pemotongan progresif, {} LZMA2 restart point).",
+                report.solid_blocks.len(),
+                progressive,
+                total_pts
+            )
+        } else {
+            format!(
+                "7z solid besar: {} blok tanpa LZMA2 restart point (akan dibebaskan setelah blok selesai).",
+                report.solid_blocks.len()
+            )
+        }
+    } else {
+        String::new()
+    };
+
+    w.set_report_solid_info(solid_info.into());
     w.set_report_warnings(report.warnings.join("\n").into());
     w.set_has_report(true);
 
@@ -608,32 +795,69 @@ fn apply_report(w: &MainWindow, state: &Arc<AppState>, report: &ArchiveReport) {
 }
 
 struct ProgressTracker {
+    started_at: Instant,
     last_emit: Instant,
     total_entries: Option<usize>,
+    total_bytes: Option<u64>,
     entries_done: usize,
     total_freed: u64,
     bytes_written: u64,
+    bytes_completed: u64,
     current_file: String,
     resumed: bool,
     original_size: u64,
 }
 
 fn push_progress(weak: &Weak<MainWindow>, tracker: &ProgressTracker) {
-    let (fraction, indeterminate, count_text) = match tracker.total_entries {
-        Some(total) if total > 0 => {
-            let f = (tracker.entries_done as f32 / total as f32).clamp(0.0, 1.0);
+    let elapsed_secs = tracker.started_at.elapsed().as_secs_f64();
+    let speed_text = if elapsed_secs >= 0.25 && tracker.bytes_written > 0 {
+        format!(" • {}/s", format_bytes((tracker.bytes_written as f64 / elapsed_secs) as u64))
+    } else {
+        String::new()
+    };
+
+    let (fraction, indeterminate, count_text) = match tracker.total_bytes {
+        Some(tb) if tb > 0 && !tracker.resumed => {
+            let f = (tracker.bytes_written as f64 / tb as f64).clamp(0.0, 1.0) as f32;
             let pct = (f * 100.0).round() as u32;
-            (f, false, format!("{}/{} entri ({pct}%)", tracker.entries_done, total))
+            let entry_part = tracker
+                .total_entries
+                .map(|t| format!(" • {}/{t} entri", tracker.entries_done))
+                .unwrap_or_default();
+            (
+                f,
+                false,
+                format!(
+                    "{} / {} ({pct}%){speed_text}{entry_part}",
+                    format_bytes(tracker.bytes_written.min(tb)),
+                    format_bytes(tb),
+                ),
+            )
         }
-        _ => (
-            0.0,
-            true,
-            format!(
-                "{} entri • {}",
-                tracker.entries_done,
-                format_bytes(tracker.bytes_written)
+        _ => match tracker.total_entries {
+            Some(total) if total > 0 => {
+                let f = (tracker.entries_done as f32 / total as f32).clamp(0.0, 1.0);
+                let pct = (f * 100.0).round() as u32;
+                (
+                    f,
+                    false,
+                    format!(
+                        "{}/{total} entri ({pct}%) • {}{speed_text}",
+                        tracker.entries_done,
+                        format_bytes(tracker.bytes_written),
+                    ),
+                )
+            }
+            _ => (
+                0.0,
+                true,
+                format!(
+                    "{} entri • {}{speed_text}",
+                    tracker.entries_done,
+                    format_bytes(tracker.bytes_written),
+                ),
             ),
-        ),
+        },
     };
 
     let (rem_frac, shrink_text) = if tracker.original_size > 0 {
@@ -733,11 +957,14 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
     );
 
     let tracker = Arc::new(Mutex::new(ProgressTracker {
+        started_at,
         last_emit: started_at - Duration::from_secs(1),
         total_entries: None,
+        total_bytes: None,
         entries_done: 0,
         total_freed: 0,
         bytes_written: 0,
+        bytes_completed: 0,
         current_file: String::new(),
         resumed: is_resume,
         original_size,
@@ -760,12 +987,17 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
         match ev {
             ProgressEvent::Started {
                 total_entries,
+                total_bytes,
                 resumed,
                 ..
             } => {
                 t.total_entries = *total_entries;
+                t.total_bytes = *total_bytes;
                 t.resumed = *resumed;
                 force_emit = true;
+            }
+            ProgressEvent::BytesProgress { delta } => {
+                t.bytes_written = t.bytes_written.saturating_add(*delta);
             }
             ProgressEvent::EntryDone {
                 name,
@@ -774,7 +1006,8 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
                 total_freed,
             } => {
                 t.current_file = name.clone();
-                t.bytes_written = t.bytes_written.saturating_add(*bytes_written);
+                t.bytes_completed = t.bytes_completed.saturating_add(*bytes_written);
+                t.bytes_written = t.bytes_written.max(t.bytes_completed);
                 t.entries_done = (*entries_done).max(t.entries_done);
                 t.total_freed = (*total_freed).max(t.total_freed);
             }

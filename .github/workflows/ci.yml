@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_stress:
+        description: "Also run ignored stress tests (release-optimized)"
+        required: false
+        default: false
+        type: boolean
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-and-test:
+    name: Windows x64 (clippy + test + MSIX schema)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace unit & integration tests
+        run: cargo test --workspace
+
+      - name: Run stress tests (manual dispatch)
+        if: ${{ inputs.run_stress == true }}
+        run: cargo test --release -p meltzip-core --test stress -- --ignored
+
+      - name: Validate Windows 11 MSIX sparse package manifest
+        shell: pwsh
+        run: ./installer/build-win11-msix.ps1

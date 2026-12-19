@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 com desktop4 desktop5 rescap">
+
+  <Identity
+    Name="DmsLabs.MeltZip"
+    Publisher="CN=DmsLabs"
+    Version="0.2.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>MeltZip</DisplayName>
+    <PublisherDisplayName>DmsLabs</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="MeltZip"
+      Executable="meltzip-gui.exe"
+      uap10:TrustLevel="mediumIL"
+      uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements
+        DisplayName="MeltZip"
+        Description="Crash-safe, in-place archive extractor"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none" />
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type=".zip"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".7z"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".rar"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tar"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".gz"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tgz"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".bz2"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tbz2"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tbz"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xz"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".txz"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".zst"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tzst"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".001"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".r00"><desktop5:Verb Id="MeltZip" Clsid="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" /></desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="MeltZip Explorer Command">
+              <com:Class Id="6C9A4F20-1E3B-4D78-9A51-2B8F0E3C7D14" Path="meltzip_shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

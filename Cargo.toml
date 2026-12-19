@@ -4,10 +4,11 @@ members = [
     "crates/meltzip-core",
     "crates/meltzip-cli",
     "crates/meltzip-gui",
+    "crates/meltzip-shell",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 description = "Crash-safe, in-place archive extractor (ZIP, 7z, TAR, RAR) built in pure Rust"
@@ -45,11 +46,14 @@ slint = { version = "1.19", default-features = false, features = [
     "compat-1-2",
     "std",
     "backend-winit",
+    "unstable-winit-030",
     "renderer-femtovg",
     "renderer-software",
 ] }
 slint-build = "1.19"
 rfd = "0.18"
+windows = "0.62"
+windows-core = "0.62"
 
 # Windows Win32 APIs (sparse files, hole-punching, disk space, volume info, console, registry)
 windows-sys = { version = "0.101", features = [

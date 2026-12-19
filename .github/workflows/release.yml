@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-release:
+    name: Build & Publish Windows x64 Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run clippy & tests
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
+      - name: Build release binaries & Win11 shell extension (static CRT)
+        run: cargo build --release -p meltzip-cli -p meltzip-gui -p meltzip-shell
+
+      - name: Verify no VCRUNTIME140.dll dependency
+        shell: pwsh
+        run: |
+          $dumpbin = Get-ChildItem "C:\Program Files*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1 -ExpandProperty FullName
+          foreach ($bin in @("target\release\meltzip.exe", "target\release\meltzip-gui.exe", "target\release\meltzip_shell.dll")) {
+            $deps = & $dumpbin /nologo /dependents $bin | Out-String
+            Write-Host "=== $bin ==="
+            Write-Host $deps
+            if ($deps -match "VCRUNTIME140") { throw "$bin still depends on VCRUNTIME140.dll!" }
+          }
+
+      - name: Pack & sign Windows 11 MSIX sparse package
+        shell: powershell
+        env:
+          WIN_SIGN_PFX_BASE64: ${{ secrets.WIN_SIGN_PFX_BASE64 }}
+          WIN_SIGN_PFX_PASSWORD: ${{ secrets.WIN_SIGN_PFX_PASSWORD }}
+        run: |
+          if ($env:WIN_SIGN_PFX_BASE64) {
+            $pfx = Join-Path $env:RUNNER_TEMP "meltzip-sign.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WIN_SIGN_PFX_BASE64))
+            try {
+              ./installer/build-win11-msix.ps1 -PfxPath $pfx -PfxPassword $env:WIN_SIGN_PFX_PASSWORD
+            }
+            finally {
+              Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+            }
+          }
+          else {
+            ./installer/build-win11-msix.ps1 -SelfSigned
+          }
+
+      - name: Ensure Inno Setup 6 is available & compile installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc .\installer\meltzip.iss
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $setup = Get-Item "dist\meltzip-setup-*.exe" | Select-Object -First 1
+          $cli = Get-Item "target\release\meltzip.exe"
+          $hSetup = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
+          $hCli = (Get-FileHash $cli.FullName -Algorithm SHA256).Hash
+          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          $lines = @(
+            "## MeltZip $tag",
+            "",
+            'Built automatically via GitHub Actions (`windows-latest`, static CRT - no `VCRUNTIME140.dll` required).',
+            "",
+            "### Downloads (Windows x64)",
+            "- **$($setup.Name)** - Windows installer (zero Admin/UAC; includes GUI, CLI, classic right-click menu, and optional Windows 11 top-level menu sparse package in win11/).",
+            "- **$($cli.Name)** - Standalone portable CLI binary.",
+            "",
+            "### SHA-256 Checksums",
+            '```text',
+            "$hSetup  $($setup.Name)",
+            "$hCli  $($cli.Name)",
+            '```'
+          )
+          Set-Content -Path $notesFile -Value $lines -Encoding UTF8
+          gh release create $tag $setup.FullName $cli.FullName --title "MeltZip $tag" --notes-file $notesFile

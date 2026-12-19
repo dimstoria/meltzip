@@ -650,6 +650,7 @@ fn extract_tar_entry_chunked(
 
         let chunk_size = options.punch_chunk_bytes.max(SPARSE_ALIGN_BYTES);
         let mut buf = vec![0u8; (1024 * 1024).min(chunk_size as usize)];
+        let mut progress = super::ByteProgressReporter::new(options);
 
         while written < total_len {
             let chunk_target = (written + chunk_size).min(total_len);
@@ -683,6 +684,7 @@ fn extract_tar_entry_chunked(
                 }
                 out.write_all(&buf[..got])?;
                 written += got as u64;
+                progress.add(got as u64);
             }
             if options.fsync {
             out.sync_all()?;

@@ -590,7 +590,7 @@ fn cmd_extract(
     opts.threads = threads;
     opts.cancel_flag = Some(cancel_flag);
 
-    let pb_holder: Arc<Mutex<Option<ProgressBar>>> = Arc::new(Mutex::new(None));
+    let pb_holder: Arc<Mutex<Option<(ProgressBar, bool)>>> = Arc::new(Mutex::new(None));
     if !json {
         let pb_ref = Arc::clone(&pb_holder);
         opts.on_progress = Some(Arc::new(move |ev| match ev {
@@ -598,23 +598,44 @@ fn cmd_extract(
                 format,
                 strategy,
                 total_entries,
+                total_bytes,
                 resumed,
-                ..
             } => {
-                let pb = match total_entries {
-                    Some(n) if *n > 0 => ProgressBar::new(*n as u64),
-                    _ => ProgressBar::new_spinner(),
+                let (pb, byte_mode) = match total_bytes {
+                    Some(tb) if *tb > 0 => {
+                        let pb = ProgressBar::new(*tb);
+                        pb.set_style(
+                            ProgressStyle::with_template(
+                                "{spinner:.green} [{elapsed_precise}] [{bar:28.cyan/blue}] {bytes}/{total_bytes} ({bytes_per_sec}) {msg}",
+                            )
+                            .unwrap_or_else(|_| ProgressStyle::default_bar())
+                            .progress_chars("=> "),
+                        );
+                        (pb, true)
+                    }
+                    _ => {
+                        let pb = match total_entries {
+                            Some(n) if *n > 0 => ProgressBar::new(*n as u64),
+                            _ => ProgressBar::new_spinner(),
+                        };
+                        pb.set_style(
+                            ProgressStyle::with_template(
+                                "{spinner:.green} [{elapsed_precise}] [{bar:28.cyan/blue}] {pos}/{len} {msg}",
+                            )
+                            .unwrap_or_else(|_| ProgressStyle::default_bar())
+                            .progress_chars("=> "),
+                        );
+                        (pb, false)
+                    }
                 };
-                pb.set_style(
-                    ProgressStyle::with_template(
-                        "{spinner:.green} [{elapsed_precise}] [{bar:28.cyan/blue}] {pos}/{len} {msg}",
-                    )
-                    .unwrap_or_else(|_| ProgressStyle::default_bar())
-                    .progress_chars("=> "),
-                );
                 let tag = if *resumed { "Resuming" } else { "Extracting" };
                 pb.set_message(format!("{tag} {format} ({})", strategy_label(*strategy)));
-                *pb_ref.lock().unwrap() = Some(pb);
+                *pb_ref.lock().unwrap() = Some((pb, byte_mode));
+            }
+            ProgressEvent::BytesProgress { delta } => {
+                if let Some((pb, true)) = pb_ref.lock().unwrap().as_ref() {
+                    pb.inc(*delta);
+                }
             }
             ProgressEvent::EntryDone {
                 name,
@@ -622,18 +643,23 @@ fn cmd_extract(
                 total_freed,
                 ..
             } => {
-                if let Some(pb) = pb_ref.lock().unwrap().as_ref() {
-                    pb.set_position(*entries_done as u64);
-                    pb.set_message(format!("freed {} | {name}", format_bytes(*total_freed)));
+                if let Some((pb, byte_mode)) = pb_ref.lock().unwrap().as_ref() {
+                    if !*byte_mode {
+                        pb.set_position(*entries_done as u64);
+                    }
+                    pb.set_message(format!(
+                        "{entries_done} files | freed {} | {name}",
+                        format_bytes(*total_freed)
+                    ));
                 }
             }
             ProgressEvent::EntrySkipped { name, reason } => {
-                if let Some(pb) = pb_ref.lock().unwrap().as_ref() {
+                if let Some((pb, _)) = pb_ref.lock().unwrap().as_ref() {
                     pb.println(format!("SKIPPED: {name} ({reason})"));
                 }
             }
             ProgressEvent::EntryDamaged { name, reason, .. } => {
-                if let Some(pb) = pb_ref.lock().unwrap().as_ref() {
+                if let Some((pb, _)) = pb_ref.lock().unwrap().as_ref() {
                     pb.println(format!("DAMAGED (skipped): {name} — {reason}"));
                 }
             }
@@ -642,7 +668,7 @@ fn cmd_extract(
     }
 
     let res = extract_archive(&archive, &opts);
-    if let Some(pb) = pb_holder.lock().unwrap().take() {
+    if let Some((pb, _)) = pb_holder.lock().unwrap().take() {
         pb.finish_and_clear();
     }
 

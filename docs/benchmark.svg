@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 310" width="880" height="310" role="img" aria-label="MeltZip vs WinRAR and Windows tar.exe benchmark on 538.6 MiB ZIP">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="barBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="barGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="880" height="310" rx="14" fill="url(#bg)" stroke="#1f2937" stroke-width="1.5"/>
+
+  <text x="28" y="34" fill="#f9fafb" font-family="Segoe UI, system-ui, -apple-system, sans-serif" font-size="17" font-weight="700">Benchmark: 538.6 MiB ZIP (31 files, NTFS SSD, median of 3 runs)</text>
+  <text x="28" y="54" fill="#9ca3af" font-family="Segoe UI, system-ui, -apple-system, sans-serif" font-size="12">Lower is better on both charts. MeltZip verifies SHA-256/BLAKE3 parity (31/31 files, 0 mtime diff) while shrinking the archive in place.</text>
+
+  <!-- Left panel: Median Time (s), max = 5.0s -> width 230px (46 px/s) -->
+  <text x="28" y="88" fill="#e5e7eb" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">Median Extraction Time (seconds)</text>
+  <line x1="205" y1="98" x2="205" y2="274" stroke="#374151" stroke-width="1"/>
+  <line x1="320" y1="98" x2="320" y2="274" stroke="#1f2937" stroke-dasharray="3,3"/>
+  <line x1="435" y1="98" x2="435" y2="274" stroke="#1f2937" stroke-dasharray="3,3"/>
+
+  <!-- Right panel: Peak Extra Disk (MiB), max = 600 MiB -> width 200px (0.3333 px/MiB) -->
+  <text x="515" y="88" fill="#e5e7eb" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">Peak Extra Disk Space (MiB)</text>
+  <line x1="560" y1="98" x2="560" y2="274" stroke="#374151" stroke-width="1"/>
+  <line x1="660" y1="98" x2="660" y2="274" stroke="#1f2937" stroke-dasharray="3,3"/>
+  <line x1="760" y1="98" x2="760" y2="274" stroke="#1f2937" stroke-dasharray="3,3"/>
+
+  <!-- Row 1: Windows tar.exe -->
+  <text x="28" y="124" fill="#d1d5db" font-family="Segoe UI, system-ui, sans-serif" font-size="12">Windows tar.exe</text>
+  <rect x="206" y="109" width="29.1" height="22" rx="5" fill="#64748b"/>
+  <text x="242" y="124" fill="#e5e7eb" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600">0.633s</text>
+  <rect x="561" y="109" width="179.5" height="22" rx="5" fill="#64748b"/>
+  <text x="748" y="124" fill="#e5e7eb" font-family="Segoe UI, system-ui, sans-serif" font-size="12">538.5 MiB</text>
+
+  <!-- Row 2: MeltZip fast no-verify -->
+  <text x="28" y="160" fill="#f3f4f6" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600">MeltZip --fast --no-verify</text>
+  <rect x="206" y="145" width="32.2" height="22" rx="5" fill="url(#barBlue)"/>
+  <text x="245" y="160" fill="#7dd3fc" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700">0.700s</text>
+  <rect x="561" y="145" width="66.9" height="22" rx="5" fill="url(#barGreen)"/>
+  <text x="635" y="160" fill="#6ee7b7" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700">200.8 MiB (-63%)</text>
+
+  <!-- Row 3: MeltZip fast (BLAKE3) -->
+  <text x="28" y="196" fill="#f3f4f6" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600">MeltZip --fast (BLAKE3)</text>
+  <rect x="206" y="181" width="38.1" height="22" rx="5" fill="url(#barBlue)"/>
+  <text x="251" y="196" fill="#7dd3fc" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700">0.829s (3.0x vs WinRAR)</text>
+  <rect x="561" y="181" width="66.9" height="22" rx="5" fill="url(#barGreen)"/>
+  <text x="635" y="196" fill="#6ee7b7" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700">200.8 MiB (-63%)</text>
+
+  <!-- Row 4: WinRAR 7.30 -->
+  <text x="28" y="232" fill="#d1d5db" font-family="Segoe UI, system-ui, sans-serif" font-size="12">WinRAR 7.30</text>
+  <rect x="206" y="217" width="113.0" height="22" rx="5" fill="#d97706"/>
+  <text x="326" y="232" fill="#fde68a" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600">2.457s</text>
+  <rect x="561" y="217" width="179.5" height="22" rx="5" fill="#d97706"/>
+  <text x="748" y="232" fill="#fde68a" font-family="Segoe UI, system-ui, sans-serif" font-size="12">538.5 MiB</text>
+
+  <!-- Row 5: MeltZip default (fsync) -->
+  <text x="28" y="268" fill="#d1d5db" font-family="Segoe UI, system-ui, sans-serif" font-size="12">MeltZip default (fsync)</text>
+  <rect x="206" y="253" width="213.7" height="22" rx="5" fill="#3b82f6"/>
+  <text x="427" y="268" fill="#bfdbfe" font-family="Segoe UI, system-ui, sans-serif" font-size="12">4.645s</text>
+  <rect x="561" y="253" width="66.9" height="22" rx="5" fill="url(#barGreen)"/>
+  <text x="635" y="268" fill="#6ee7b7" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700">200.8 MiB (-63%)</text>
+
+  <!-- Axis ticks -->
+  <text x="202" y="292" fill="#6b7280" font-family="Segoe UI, system-ui, sans-serif" font-size="10">0s</text>
+  <text x="311" y="292" fill="#6b7280" font-family="Segoe UI, system-ui, sans-serif" font-size="10">2.5s</text>
+  <text x="429" y="292" fill="#6b7280" font-family="Segoe UI, system-ui, sans-serif" font-size="10">5.0s</text>
+  <text x="556" y="292" fill="#6b7280" font-family="Segoe UI, system-ui, sans-serif" font-size="10">0</text>
+  <text x="650" y="292" fill="#6b7280" font-family="Segoe UI, system-ui, sans-serif" font-size="10">300</text>
+  <text x="750" y="292" fill="#6b7280" font-family="Segoe UI, system-ui, sans-serif" font-size="10">600 MiB</text>
+</svg>

@@ -1,5 +1,8 @@
 /target
 /dist
+*.pfx
+*.p12
+*.cer
 **/*.rs.bk
 *.meltzip-tail
 *.meltzip-journal

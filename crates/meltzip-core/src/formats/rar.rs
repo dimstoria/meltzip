@@ -455,7 +455,10 @@ fn extract_non_solid_reverse(
             .write(true)
             .truncate(true)
             .open(&lp_part)?;
-        let mut writer = HashingWriter::new(BufWriter::with_capacity(COPY_BUF_SIZE, out_file));
+        let mut writer = super::ProgressWriter::new(
+            HashingWriter::new(BufWriter::with_capacity(COPY_BUF_SIZE, out_file)),
+            options,
+        );
 
         let copy_res = {
             let entry = archive
@@ -465,7 +468,7 @@ fn extract_non_solid_reverse(
         };
 
         writer.flush()?;
-        let (buf_writer, hash, bytes_written) = writer.finish();
+        let (buf_writer, hash, bytes_written) = writer.into_inner().finish();
         let inner = buf_writer
             .into_inner()
             .map_err(|e| MeltzipError::Io(e.into_error()))?;
@@ -763,7 +766,10 @@ fn extract_solid_forward(
             .write(true)
             .truncate(true)
             .open(&lp_part)?;
-        let mut writer = HashingWriter::new(BufWriter::with_capacity(COPY_BUF_SIZE, out_file));
+        let mut writer = super::ProgressWriter::new(
+            HashingWriter::new(BufWriter::with_capacity(COPY_BUF_SIZE, out_file)),
+            options,
+        );
 
         let copy_res = {
             let entry = archive.by_index(idx).map_err(|e| map_rar_err(e, &meta.name))?;
@@ -771,7 +777,7 @@ fn extract_solid_forward(
         };
 
         writer.flush()?;
-        let (buf_writer, hash, bytes_written) = writer.finish();
+        let (buf_writer, hash, bytes_written) = writer.into_inner().finish();
         let inner = buf_writer
             .into_inner()
             .map_err(|e| MeltzipError::Io(e.into_error()))?;

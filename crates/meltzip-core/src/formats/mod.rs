@@ -28,6 +28,8 @@ pub const IMMEDIATE_COMMIT_ENTRY_BYTES: u64 = 64 * 1024; // 64 KiB
 pub const JOURNAL_BATCH_FILES: usize = 256;
 pub const JOURNAL_BATCH_BYTES: u64 = 4 * 1024 * 1024; // 4 MiB
 const COPY_BUF_SIZE: usize = 1024 * 1024; // 1 MiB streaming/write buffer
+/// Minimum byte increment before emitting `ProgressEvent::BytesProgress` (keeps hot loops fast).
+pub const PROGRESS_BYTE_INTERVAL: u64 = 2 * 1024 * 1024; // 2 MiB
 /// Cap speculative NTFS pre-allocation so a lying header (zip bomb) cannot claim terabytes.
 const MAX_PREALLOC_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -73,6 +75,89 @@ pub enum ProgressEvent {
         total_freed: u64,
         via: &'static str,
     },
+    /// Incremental decompressed/written byte count emitted during entry streaming
+    /// (batched in ~2 MiB chunks plus a final remainder per entry).
+    BytesProgress {
+        delta: u64,
+    },
+}
+
+/// Low-overhead batched reporter for [`ProgressEvent::BytesProgress`].
+pub struct ByteProgressReporter<'a> {
+    options: &'a ExtractOptions,
+    pending: u64,
+    active: bool,
+}
+
+impl<'a> ByteProgressReporter<'a> {
+    #[inline]
+    pub fn new(options: &'a ExtractOptions) -> Self {
+        Self {
+            options,
+            pending: 0,
+            active: options.on_progress.is_some(),
+        }
+    }
+
+    #[inline]
+    pub fn add(&mut self, bytes: u64) {
+        if !self.active {
+            return;
+        }
+        self.pending = self.pending.saturating_add(bytes);
+        if self.pending >= PROGRESS_BYTE_INTERVAL {
+            let delta = self.pending;
+            self.pending = 0;
+            self.options.emit(ProgressEvent::BytesProgress { delta });
+        }
+    }
+
+    #[inline]
+    pub fn flush(&mut self) {
+        if self.active && self.pending > 0 {
+            let delta = self.pending;
+            self.pending = 0;
+            self.options.emit(ProgressEvent::BytesProgress { delta });
+        }
+    }
+}
+
+impl Drop for ByteProgressReporter<'_> {
+    fn drop(&mut self) {
+        self.flush();
+    }
+}
+
+/// `Write` adapter that forwards bytes to `W` while reporting batched byte progress.
+pub struct ProgressWriter<'a, W: Write> {
+    inner: W,
+    reporter: ByteProgressReporter<'a>,
+}
+
+impl<'a, W: Write> ProgressWriter<'a, W> {
+    pub fn new(inner: W, options: &'a ExtractOptions) -> Self {
+        Self {
+            inner,
+            reporter: ByteProgressReporter::new(options),
+        }
+    }
+
+    pub fn into_inner(mut self) -> W {
+        self.reporter.flush();
+        self.inner
+    }
+}
+
+impl<W: Write> Write for ProgressWriter<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.reporter.add(n as u64);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
 }
 
 pub type ProgressCallback = Arc<dyn Fn(&ProgressEvent) + Send + Sync>;
@@ -348,6 +433,7 @@ where
         preallocated = sz;
     }
     let mut writer = HashingWriter::new(BufWriter::with_capacity(COPY_BUF_SIZE, file));
+    let mut progress = ByteProgressReporter::new(options);
     let mut buf = vec![0u8; COPY_BUF_SIZE];
     let mut read_err: Option<io::Error> = None;
     let mut since_flush = 0u64;
@@ -357,8 +443,10 @@ where
             Ok(0) => break,
             Ok(n) => {
                 writer.write_all(&buf[..n])?;
+                progress.add(n as u64);
                 since_flush += n as u64;
                 if flush_interval > 0 && since_flush >= flush_interval {
+                    progress.flush();
                     writer.flush()?;
                     if options.fsync {
                         writer.inner_mut().get_ref().sync_all()?;
@@ -376,6 +464,7 @@ where
         }
     }
 
+    progress.flush();
     writer.flush()?;
     let (buf_writer, hash, bytes_written) = writer.finish();
     let inner_file = buf_writer

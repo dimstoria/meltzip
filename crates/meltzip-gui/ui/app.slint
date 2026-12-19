@@ -3,11 +3,20 @@ import {
     CheckBox,
     ComboBox,
     LineEdit,
+    ListView,
     Palette,
     ProgressIndicator,
     ScrollView,
     Spinner,
 } from "std-widgets.slint";
+
+export struct ArchiveEntryRow {
+    name: string,
+    size: string,
+    method: string,
+    is-dir: bool,
+    encrypted: bool,
+}
 
 component MetricItem inherits VerticalLayout {
     in property <string> label;
@@ -100,10 +109,11 @@ export component MainWindow inherits Window {
     in-out property <string> menu-note: "";
     in-out property <bool> menu-note-is-error: false;
 
-    // Path selection
+    // Path selection & drag-and-drop
     in-out property <string> archive-path: "";
     in-out property <string> output-dir: "";
     in-out property <bool> dialog-open: false;
+    in-out property <bool> is-drag-hover: false;
 
     // Password
     in-out property <bool> show-password-row: false;
@@ -125,8 +135,16 @@ export component MainWindow inherits Window {
     in-out property <int> report-fits-state: 0;
     in-out property <string> report-fits-label: "";
     in-out property <string> report-warnings: "";
+    in-out property <string> report-solid-info: "";
     in-out property <bool> has-pending-journal: false;
     in-out property <string> pending-summary: "";
+
+    // Entry list preview
+    in-out property <bool> show-entries: false;
+    in-out property <bool> is-listing: false;
+    in-out property <string> list-error: "";
+    in-out property <string> list-summary: "";
+    in-out property <[ArchiveEntryRow]> entry-rows: [];
 
     // Extraction options
     in-out property <bool> opt-fast: false;
@@ -164,7 +182,9 @@ export component MainWindow inherits Window {
     callback set-output-here();
     callback set-output-to-folder();
     callback recheck();
+    callback toggle-entries();
     callback toggle-password-row();
+    callback options-changed();
     callback extract-or-cancel();
     callback open-output-folder();
 
@@ -198,7 +218,7 @@ export component MainWindow inherits Window {
                         }
 
                         Text {
-                            text: "Ekstraktor arsip in-place (hemat ruang disk)";
+                            text: "Ekstraktor arsip in-place • v0.2.0 • Made with Slint";
                             font-size: 11px;
                             color: root.muted-fg;
                         }
@@ -327,6 +347,12 @@ export component MainWindow inherits Window {
                                 text: root.show-password-row ? "Sembunyikan Password" : "Password...";
                                 enabled: !root.is-running;
                                 clicked => { root.toggle-password-row(); }
+                            }
+
+                            Button {
+                                text: root.show-entries ? "Tutup Isi" : "Lihat Isi";
+                                enabled: root.has-report && !root.has-pending-journal && !root.is-running;
+                                clicked => { root.toggle-entries(); }
                             }
 
                             Button {
@@ -506,11 +532,157 @@ export component MainWindow inherits Window {
                                 }
                             }
 
+                            if root.report-solid-info != "" : Banner {
+                                text: root.report-solid-info;
+                                fill: root.info-bg;
+                                stroke: root.info-border;
+                                text-color: root.info-fg;
+                            }
+
                             if root.report-warnings != "" : Banner {
                                 text: root.report-warnings;
                                 fill: root.warn-bg;
                                 stroke: root.warn-border;
                                 text-color: root.warn-fg;
+                            }
+
+                            if root.show-entries : VerticalLayout {
+                                spacing: 6px;
+                                padding-top: 2px;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+
+                                    Text {
+                                        text: root.is-listing ? "Membaca daftar isi arsip..." : root.list-summary;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: root.muted-fg;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+
+                                if root.is-listing : HorizontalLayout {
+                                    spacing: 8px;
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+
+                                    Spinner {
+                                        indeterminate: true;
+                                        width: 16px;
+                                        height: 16px;
+                                    }
+                                }
+
+                                if !root.is-listing && root.list-error != "" : Banner {
+                                    text: root.list-error;
+                                    fill: root.err-bg;
+                                    stroke: root.err-border;
+                                    text-color: root.err-fg;
+                                }
+
+                                if !root.is-listing && root.list-error == "" : Rectangle {
+                                    height: 185px;
+                                    border-color: root.card-border;
+                                    border-width: 1px;
+                                    border-radius: 6px;
+                                    background: Palette.background;
+                                    clip: true;
+
+                                    VerticalLayout {
+                                        spacing: 0px;
+
+                                        Rectangle {
+                                            height: 24px;
+                                            background: root.card-bg;
+
+                                            HorizontalLayout {
+                                                padding-left: 8px;
+                                                padding-right: 8px;
+                                                spacing: 8px;
+
+                                                Text {
+                                                    text: "Nama";
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    color: root.muted-fg;
+                                                    vertical-alignment: center;
+                                                    horizontal-stretch: 1;
+                                                }
+
+                                                Text {
+                                                    text: "Ukuran";
+                                                    width: 78px;
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    color: root.muted-fg;
+                                                    horizontal-alignment: right;
+                                                    vertical-alignment: center;
+                                                }
+
+                                                Text {
+                                                    text: "Metode";
+                                                    width: 76px;
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    color: root.muted-fg;
+                                                    horizontal-alignment: right;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            height: 1px;
+                                            background: root.card-border;
+                                        }
+
+                                        ListView {
+                                            vertical-stretch: 1;
+
+                                            for row[idx] in root.entry-rows : Rectangle {
+                                                height: 22px;
+                                                background: Math.mod(idx, 2) == 0 ? transparent : (root.is-dark ? #202020 : #f7f7f7);
+
+                                                HorizontalLayout {
+                                                    padding-left: 8px;
+                                                    padding-right: 8px;
+                                                    spacing: 8px;
+
+                                                    Text {
+                                                        text: (row.is-dir ? "[DIR] " : "") + (row.encrypted ? "[ENC] " : "") + row.name;
+                                                        font-size: 11px;
+                                                        color: row.is-dir ? root.info-fg : Palette.foreground;
+                                                        overflow: elide;
+                                                        min-width: 0px;
+                                                        vertical-alignment: center;
+                                                        horizontal-stretch: 1;
+                                                    }
+
+                                                    Text {
+                                                        text: row.size;
+                                                        width: 78px;
+                                                        font-size: 11px;
+                                                        color: root.muted-fg;
+                                                        horizontal-alignment: right;
+                                                        vertical-alignment: center;
+                                                    }
+
+                                                    Text {
+                                                        text: row.method;
+                                                        width: 76px;
+                                                        font-size: 11px;
+                                                        color: root.muted-fg;
+                                                        horizontal-alignment: right;
+                                                        overflow: elide;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -538,12 +710,14 @@ export component MainWindow inherits Window {
                             text: "Mode cepat (--fast) — tanpa fsync per file (~3× lebih cepat dari WinRAR)";
                             checked <=> root.opt-fast;
                             enabled: !root.is-running;
+                            toggled => { root.options-changed(); }
                         }
 
                         CheckBox {
                             text: "Verifikasi BLAKE3 read-back sebelum memotong arsip";
                             checked <=> root.opt-verify;
                             enabled: !root.is-running;
+                            toggled => { root.options-changed(); }
                         }
 
                         HorizontalLayout {
@@ -554,6 +728,7 @@ export component MainWindow inherits Window {
                                 checked <=> root.opt-skip-damaged;
                                 enabled: !root.is-running;
                                 horizontal-stretch: 1;
+                                toggled => { root.options-changed(); }
                             }
 
                             CheckBox {
@@ -561,6 +736,7 @@ export component MainWindow inherits Window {
                                 checked <=> root.opt-preserve-mtime;
                                 enabled: !root.is-running;
                                 horizontal-stretch: 1;
+                                toggled => { root.options-changed(); }
                             }
                         }
 
@@ -584,6 +760,7 @@ export component MainWindow inherits Window {
                                     current-index <=> root.opt-overwrite-index;
                                     enabled: !root.is-running;
                                     horizontal-stretch: 1;
+                                    selected => { root.options-changed(); }
                                 }
                             }
 
@@ -603,6 +780,7 @@ export component MainWindow inherits Window {
                                     current-index <=> root.opt-threads-index;
                                     enabled: !root.is-running;
                                     horizontal-stretch: 1;
+                                    selected => { root.options-changed(); }
                                 }
                             }
                         }
@@ -768,6 +946,44 @@ export component MainWindow inherits Window {
                     primary: !root.is-running;
                     enabled: root.is-running ? !root.is-cancelling : root.can-extract;
                     clicked => { root.extract-or-cancel(); }
+                }
+            }
+        }
+    }
+
+    if root.is-drag-hover && !root.is-running : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: root.is-dark ? #101c2ccc : #e8f2fdcc;
+        border-color: Palette.accent-background;
+        border-width: 2px;
+
+        Rectangle {
+            width: 340px;
+            height: 84px;
+            border-radius: 10px;
+            background: root.card-bg;
+            border-color: Palette.accent-background;
+            border-width: 2px;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                padding: 12px;
+
+                Text {
+                    text: "Lepaskan file arsip di sini";
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "Mendukung .zip, .7z, .rar, .tar.*, .001, .r00";
+                    font-size: 11px;
+                    color: root.muted-fg;
+                    horizontal-alignment: center;
                 }
             }
         }
