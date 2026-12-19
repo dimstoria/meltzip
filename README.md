@@ -90,7 +90,7 @@ Measured on a **538.62 MiB** ZIP archive (31 media files, NTFS SSD, Windows 11, 
 
 ## Installation
 
-1. Download **`meltzip-setup-0.2.0.exe`** from the [latest release](https://github.com/dimstoria/meltzip/releases/latest).
+1. Download **`meltzip-setup-0.2.1.exe`** from the [latest release](https://github.com/dimstoria/meltzip/releases/latest).
 2. Run the installer (**no Administrator privileges required**). It installs `meltzip-gui.exe`, `meltzip.exe`, and `meltzip_shell.dll` to `%LocalAppData%\Programs\MeltZip` and creates a Start Menu shortcut.
 3. Uninstall anytime from **Windows Settings → Apps** — registry keys and any registered Windows 11 shell package are removed automatically.
 
@@ -101,16 +101,17 @@ The cascading **MeltZip (In-Place)** submenu (*Ekstrak di sini…*, *Ekstrak ke 
 | Platform | Menu Location | Admin Required? |
 | :--- | :--- | :--- |
 | **Windows 10** | Top-level right-click menu | No |
-| **Windows 11** *(default)* | **Show more options** (`Shift + Right-Click`) | No |
-| **Windows 11** *(optional)* | Top-level right-click menu (`IExplorerCommand` MSIX sparse package) | One-time UAC |
+| **Windows 11** *(top-level, default in installer)* | Top-level right-click menu, right above *Show more options* (`IExplorerCommand` MSIX sparse package) | One-time UAC |
+| **Windows 11** *(classic fallback)* | **Show more options** (`Shift + Right-Click`) | No |
 
-To enable the optional **Windows 11 top-level menu** after installing, run:
+The installer enables the **Windows 11 top-level menu** automatically when checked (one-time UAC prompt to trust the public `meltzip-shell.cer` certificate in `LocalMachine\TrustedPeople`). You can also toggle it manually afterward using:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\MeltZip\win11\enable-win11-menu.ps1"
+& "$env:LOCALAPPDATA\Programs\MeltZip\win11\disable-win11-menu.ps1"
 ```
 
-> Release builds without a CA-issued signing certificate sign `meltzip-shell.msix` with an ephemeral self-signed `CN=DmsLabs` certificate (private key discarded immediately after signing). The script prompts for Administrator approval once to trust `meltzip-shell.cer` in `LocalMachine\TrustedPeople`. Remove it anytime with `disable-win11-menu.ps1`.
+> Release builds without a CA-issued signing certificate sign `meltzip-shell.msix` with an ephemeral self-signed `CN=DmsLabs` certificate (private key discarded immediately after signing). If you decline the UAC prompt, MeltZip still installs normally with the classic menu under **Show more options**.
 
 > [!NOTE]
 > Because release executables are currently unsigned, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Verify the SHA-256 checksum on the release page, then click **More info → Run anyway**.

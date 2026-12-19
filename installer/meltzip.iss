@@ -1,7 +1,7 @@
 ; Inno Setup 6 installer script for meltzip (Windows x64, zero-Admin per-user install)
 
 #define MyAppName "MeltZip"
-#define MyAppVersion "0.2.0"
+#define MyAppVersion "0.2.1"
 #define MyAppPublisher "DmsLabs"
 #define MyAppExeName "meltzip-gui.exe"
 
@@ -33,10 +33,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Selamat datang di Installer {#MyAppName}
-WelcomeLabel2=Installer ini akan memasang {#MyAppName} {#MyAppVersion} (ekstraktor arsip in-place untuk ZIP, 7z, TAR, dan RAR) serta menu klik kanan Windows Explorer.%n%nTanpa hak Administrator. Di Windows 11, menu klik kanan muncul di 'Show more options' (Shift + Klik Kanan).
+WelcomeLabel2=Installer ini akan memasang {#MyAppName} {#MyAppVersion} (ekstraktor arsip in-place untuk ZIP, 7z, TAR, dan RAR) serta menu klik kanan Windows Explorer.%n%nDi Windows 11, installer dapat langsung menampilkan MeltZip di menu klik kanan utama (seperti WinRAR) dengan persetujuan Administrator 1x.
 FinishedHeadingLabel=Pemasangan {#MyAppName} selesai
-FinishedLabelNoIcons={#MyAppName} siap digunakan. Klik kanan file arsip di Windows Explorer (Shift + Klik Kanan di Windows 11) lalu pilih 'MeltZip (In-Place)'.%n%nOpsional (Windows 11): jalankan win11\enable-win11-menu.ps1 di folder instalasi untuk menu level teratas.
-FinishedLabel={#MyAppName} siap digunakan. Klik kanan file arsip di Windows Explorer (Shift + Klik Kanan di Windows 11) lalu pilih 'MeltZip (In-Place)'.%n%nOpsional (Windows 11): jalankan win11\enable-win11-menu.ps1 di folder instalasi untuk menu level teratas.
+FinishedLabelNoIcons={#MyAppName} siap digunakan. Klik kanan file arsip di Windows Explorer lalu pilih 'MeltZip (In-Place)'.
+FinishedLabel={#MyAppName} siap digunakan. Klik kanan file arsip di Windows Explorer lalu pilih 'MeltZip (In-Place)'.
 ButtonInstall=&Install
 ButtonFinish=&Selesai
 ButtonNext=&Lanjut >
@@ -44,7 +44,8 @@ ButtonBack=< &Kembali
 ButtonCancel=Batal
 
 [Tasks]
-Name: "contextmenu"; Description: "Pasang menu klik kanan Windows Explorer (MeltZip In-Place)"; GroupDescription: "Integrasi Windows:"
+Name: "win11menu"; Description: "Tampilkan langsung di menu klik kanan utama Windows 11 (seperti WinRAR, minta UAC 1x)"; GroupDescription: "Integrasi Windows:"; MinVersion: 10.0.22000
+Name: "contextmenu"; Description: "Pasang juga menu klasik / Windows 10 ('Show more options')"; GroupDescription: "Integrasi Windows:"
 Name: "desktopicon"; Description: "Buat shortcut di Desktop"; GroupDescription: "Shortcut:"; Flags: unchecked
 
 [Files]
@@ -64,6 +65,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-menu"; Flags: runhidden waituntilterminated; Tasks: contextmenu; StatusMsg: "Memasang menu klik kanan Windows Explorer..."
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\win11\enable-win11-menu.ps1"" -Force"; Flags: runhidden waituntilterminated skipifsilent; Tasks: win11menu; StatusMsg: "Mengaktifkan menu klik kanan utama Windows 11 (seperti WinRAR)..."
 Filename: "{app}\{#MyAppExeName}"; Description: "Buka {#MyAppName} sekarang"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
