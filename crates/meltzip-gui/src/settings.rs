@@ -15,6 +15,8 @@ pub struct UserSettings {
     pub overwrite_index: i32,
     /// `0` = auto (up to 4), `1` = single-threaded
     pub threads_index: i32,
+    /// Auto-close the compact right-click popup shortly after successful extraction.
+    pub auto_close_popup: bool,
 }
 
 impl Default for UserSettings {
@@ -26,6 +28,7 @@ impl Default for UserSettings {
             preserve_mtime: true,
             overwrite_index: 0,
             threads_index: 0,
+            auto_close_popup: false,
         }
     }
 }
@@ -91,6 +94,7 @@ mod tests {
             preserve_mtime: false,
             overwrite_index: 99,
             threads_index: -3,
+            auto_close_popup: true,
         }
         .sanitized();
         assert_eq!(s.overwrite_index, 0);

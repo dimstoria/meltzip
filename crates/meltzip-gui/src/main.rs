@@ -14,13 +14,11 @@ use std::time::{Duration, Instant};
 
 use meltzip_core::error::MeltzipError;
 use meltzip_core::formats::{ExtractOptions, ExtractOutcome, OverwritePolicy, ProgressEvent};
-use meltzip_core::plan::ArchiveReport;
+use meltzip_core::plan::{ArchiveReport, EntrySummary};
 use meltzip_core::{CheckOptions, check_archive, extract_archive, list_archive};
 use settings::UserSettings;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
-use slint::{
-    CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
-};
+use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 slint::include_modules!();
 
@@ -77,6 +75,45 @@ fn attach_parent_console_if_present() {
 #[cfg(not(windows))]
 fn attach_parent_console_if_present() {}
 
+/// Apply native Windows 11 rounded corners (`DWMWCP_ROUND`) and subtle dark rim border
+/// to our frameless window (prevents black/square corners while keeping OS drop shadow).
+#[cfg(windows)]
+fn apply_win11_rounded_frame(window: &slint::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWCP_ROUND, DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute,
+    };
+
+    window.with_winit_window(|winit_win| {
+        if let Ok(handle) = winit_win.window_handle()
+            && let RawWindowHandle::Win32(win32) = handle.as_raw()
+        {
+            let hwnd = win32.hwnd.get() as *mut core::ffi::c_void;
+            let pref: i32 = DWMWCP_ROUND;
+            // Subtle graphite rim (COLORREF = 0x00BBGGRR) matching matte charcoal card.
+            let border_color: u32 = 0x0046_423E;
+            // SAFETY: Valid Win32 `HWND` obtained from active winit window; attribute sizes match `u32`/`i32`.
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&pref as *const i32).cast(),
+                    std::mem::size_of::<i32>() as u32,
+                );
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_BORDER_COLOR as u32,
+                    (&border_color as *const u32).cast(),
+                    std::mem::size_of::<u32>() as u32,
+                );
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn apply_win11_rounded_frame(_window: &slint::Window) {}
+
 fn run_cli_action(action: &LaunchAction) -> ExitCode {
     attach_parent_console_if_present();
     match action {
@@ -130,8 +167,6 @@ fn main() -> ExitCode {
         other => return run_cli_action(&other),
     };
 
-    // Right-click "Ekstrak di sini..." / "Ekstrak ke folder..." opens the compact
-    // WinRAR-style popup instead of the full window.
     if let Some(archive) = initial_archive.as_ref()
         && matches!(initial_mode, TargetMode::Here | TargetMode::ToFolder)
     {
@@ -164,6 +199,7 @@ struct AppState {
     started_at: Mutex<Option<Instant>>,
     original_archive_size: AtomicU64,
     last_extracted_dir: Mutex<Option<PathBuf>>,
+    all_entries: Mutex<Vec<EntrySummary>>,
 }
 
 impl AppState {
@@ -175,6 +211,7 @@ impl AppState {
             started_at: Mutex::new(None),
             original_archive_size: AtomicU64::new(0),
             last_extracted_dir: Mutex::new(None),
+            all_entries: Mutex::new(Vec::new()),
         }
     }
 }
@@ -195,11 +232,11 @@ struct ProgressTracker {
 
 struct ProgressSnapshot {
     title: &'static str,
+    percent_num: String,
     fraction: f32,
-    indeterminate: bool,
+    eta_label: String,
     current_file: String,
-    count_text: String,
-    rem_fraction: f32,
+    speed_text: String,
     shrink_text: String,
 }
 
@@ -267,80 +304,59 @@ impl ProgressTracker {
 
     fn snapshot(&self) -> ProgressSnapshot {
         let elapsed_secs = self.started_at.elapsed().as_secs_f64();
-        let speed_text = if elapsed_secs >= 0.25 && self.bytes_written > 0 {
-            format!(
-                " • {}/s",
-                format_bytes((self.bytes_written as f64 / elapsed_secs) as u64)
-            )
+        let bytes_per_sec = if elapsed_secs >= 0.2 && self.bytes_written > 0 {
+            self.bytes_written as f64 / elapsed_secs
         } else {
-            String::new()
+            0.0
         };
 
-        let (fraction, indeterminate, count_text) = match self.total_bytes {
+        let (fraction, eta_label) = match self.total_bytes {
             Some(tb) if tb > 0 && !self.resumed => {
                 let f = (self.bytes_written as f64 / tb as f64).clamp(0.0, 1.0) as f32;
-                let pct = (f * 100.0).round() as u32;
-                (
-                    f,
-                    false,
-                    format!(
-                        "{pct}% • {} / {}{speed_text}",
-                        format_bytes(self.bytes_written.min(tb)),
-                        format_bytes(tb),
-                    ),
-                )
+                let eta = if bytes_per_sec > 1.0 && tb > self.bytes_written {
+                    let rem_secs = (tb - self.bytes_written) as f64 / bytes_per_sec;
+                    format!("sisa ~{}", format_eta(rem_secs))
+                } else if self.bytes_written >= tb {
+                    "finishing…".to_string()
+                } else {
+                    "menghitung…".to_string()
+                };
+                (f, eta)
             }
             _ => match self.total_entries {
                 Some(total) if total > 0 => {
                     let f = (self.entries_done as f32 / total as f32).clamp(0.0, 1.0);
-                    let pct = (f * 100.0).round() as u32;
-                    (
-                        f,
-                        false,
-                        format!(
-                            "{pct}% • {}/{total} file{speed_text}",
-                            self.entries_done
-                        ),
-                    )
+                    (f, format!("{}/{total} file", self.entries_done))
                 }
-                _ => (
-                    0.0,
-                    true,
-                    format!(
-                        "{} file • {}{speed_text}",
-                        self.entries_done,
-                        format_bytes(self.bytes_written),
-                    ),
-                ),
+                _ => (0.25, format!("{} file", self.entries_done)),
             },
         };
 
-        let (rem_fraction, shrink_text) = if self.original_size > 0 {
-            let remaining = self.original_size.saturating_sub(self.total_freed);
-            let rf = (remaining as f32 / self.original_size as f32).clamp(0.0, 1.0);
-            (
-                rf,
-                format!(
-                    "{} tersisa • {} terhapus",
-                    format_bytes(remaining),
-                    format_bytes(self.total_freed)
-                ),
-            )
+        let pct = (fraction * 100.0).round() as u32;
+        let speed_text = if bytes_per_sec > 0.0 {
+            format!("{}/s", format_bytes(bytes_per_sec as u64))
         } else {
-            (0.0, String::new())
+            format_bytes(self.bytes_written)
+        };
+
+        let shrink_text = if self.original_size > 0 {
+            let remaining = self.original_size.saturating_sub(self.total_freed);
+            format!("sisa arsip {}", format_bytes(remaining))
+        } else {
+            String::new()
         };
 
         ProgressSnapshot {
             title: if self.resumed {
-                "Melanjutkan ekstraksi..."
+                "Melanjutkan"
             } else {
-                "Mengekstrak..."
+                "Mengekstrak"
             },
+            percent_num: pct.to_string(),
             fraction,
-            indeterminate,
+            eta_label,
             current_file: self.current_file.clone(),
-            count_text,
-            rem_fraction,
+            speed_text,
             shrink_text,
         }
     }
@@ -376,13 +392,13 @@ fn format_outcome_message(outcome: &ExtractOutcome, elapsed: Duration) -> (i32, 
     } else {
         String::new()
     };
-    let resumed_part = if outcome.resumed { " (dilanjutkan)" } else { "" };
+    let resumed_part = if outcome.resumed { " (resume)" } else { "" };
 
     if outcome.damaged.is_empty() {
         (
             1,
             format!(
-                "Selesai{resumed_part}! {} file ({}){} diekstrak dalam {}. File arsip asli sudah dihapus.",
+                "{} file ({}){} selesai{resumed_part} dalam {} — arsip asli dihapus.",
                 outcome.files_extracted,
                 format_bytes(outcome.bytes_written),
                 skipped_part,
@@ -398,7 +414,7 @@ fn format_outcome_message(outcome: &ExtractOutcome, elapsed: Duration) -> (i32, 
         (
             2,
             format!(
-                "Selesai dengan {} file rusak: {} file ({}){} diekstrak dalam {}.{log_hint}",
+                "{} rusak, {} file ({}){} diekstrak dalam {}.{log_hint}",
                 outcome.damaged.len(),
                 outcome.files_extracted,
                 format_bytes(outcome.bytes_written),
@@ -423,8 +439,36 @@ fn open_folder_in_explorer(dir: &Path) {
     }
 }
 
+fn build_filtered_rows(entries: &[EntrySummary], filter: &str) -> (String, ModelRc<ArchiveEntryRow>) {
+    let q = filter.trim().to_ascii_lowercase();
+    let rows: Vec<ArchiveEntryRow> = entries
+        .iter()
+        .filter(|e| q.is_empty() || e.name.to_ascii_lowercase().contains(&q))
+        .map(|e| ArchiveEntryRow {
+            name: e.name.clone().into(),
+            size: if e.is_dir {
+                "—".into()
+            } else {
+                e.uncompressed_size
+                    .map(format_bytes)
+                    .unwrap_or_else(|| "?".into())
+                    .into()
+            },
+            method: e.method.clone().into(),
+            is_dir: e.is_dir,
+            encrypted: e.encrypted,
+        })
+        .collect();
+    let summary = if q.is_empty() {
+        format!("{} item", rows.len())
+    } else {
+        format!("{} dari {} item", rows.len(), entries.len())
+    };
+    (summary, ModelRc::from(Rc::new(VecModel::from(rows))))
+}
+
 // ============================================================================
-// Compact WinRAR-style Popup Mode (--here / --to-folder)
+// Compact Frameless Popup Mode (--here / --to-folder)
 // ============================================================================
 
 fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
@@ -440,7 +484,7 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
     let state = Arc::new(AppState::new());
     let output_dir = Arc::new(Mutex::new(default_output_dir(&archive, mode)));
     let switch_to_full = Arc::new(AtomicBool::new(false));
-    let saved_settings = UserSettings::load();
+    let settings = Arc::new(Mutex::new(UserSettings::load()));
 
     let file_name = archive
         .file_name()
@@ -448,29 +492,79 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
         .unwrap_or_else(|| archive.display().to_string());
     let mode_label = match mode {
         TargetMode::Here => "Ekstrak di sini",
-        _ => "Ekstrak ke folder baru",
+        _ => "Ekstrak ke folder",
     };
 
     popup.set_archive_name(file_name.into());
     popup.set_mode_title(mode_label.into());
     popup.set_target_display(output_dir.lock().unwrap().to_string_lossy().as_ref().into());
+    popup.set_auto_close(settings.lock().unwrap().auto_close_popup);
     popup.set_phase(0);
 
-    let elapsed_timer = Timer::default();
+    // Apply native Windows 11 rounded corners + shadow once window handle exists.
+    let frame_applied = Arc::new(AtomicBool::new(false));
+    let spin_timer = Timer::default();
     {
         let weak = popup.as_weak();
         let st = Arc::clone(&state);
-        elapsed_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
-            let started = *st.started_at.lock().unwrap();
-            if let (Some(t0), Some(w)) = (started, weak.upgrade())
-                && w.get_phase() == 2
+        let applied = Arc::clone(&frame_applied);
+        let angle = Rc::new(std::cell::Cell::new(0.0f32));
+        spin_timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
+            let Some(w) = weak.upgrade() else { return };
+            if !applied.load(Ordering::Acquire) && w.window().has_winit_window() {
+                applied.store(true, Ordering::Release);
+                apply_win11_rounded_frame(w.window());
+            }
+            let phase = w.get_phase();
+            if phase == 0 || phase == 2 {
+                let next = (angle.get() + 9.0) % 360.0;
+                angle.set(next);
+                w.set_spin_angle(next);
+            }
+            if phase == 2
+                && let Some(t0) = *st.started_at.lock().unwrap()
             {
                 w.set_elapsed_text(format_duration(t0.elapsed()).into());
             }
         });
     }
 
-    // Intercept window X while extracting.
+    // Drag & minimize for frameless window
+    {
+        let weak = popup.as_weak();
+        popup.on_drag_window(move || {
+            if let Some(w) = weak.upgrade() {
+                w.window().with_winit_window(|win| {
+                    let _ = win.drag_window();
+                });
+            }
+        });
+    }
+    {
+        let weak = popup.as_weak();
+        popup.on_minimize_window(move || {
+            if let Some(w) = weak.upgrade() {
+                w.window().with_winit_window(|win| {
+                    win.set_minimized(true);
+                });
+            }
+        });
+    }
+
+    // Toggle auto-close preference
+    {
+        let weak = popup.as_weak();
+        let sref = Arc::clone(&settings);
+        popup.on_toggle_auto_close(move || {
+            if let Some(w) = weak.upgrade() {
+                let mut s = sref.lock().unwrap();
+                s.auto_close_popup = w.get_auto_close();
+                s.save();
+            }
+        });
+    }
+
+    // Intercept window close while extracting
     {
         let weak = popup.as_weak();
         let st = Arc::clone(&state);
@@ -481,7 +575,7 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
             if w.get_phase() == 2 && !w.get_is_cancelling() {
                 st.cancel_flag.store(true, Ordering::Release);
                 w.set_is_cancelling(true);
-                w.set_progress_title("Membatalkan dengan aman...".into());
+                w.set_progress_title("Membatalkan…".into());
                 CloseRequestResponse::KeepWindowShown
             } else if w.get_phase() == 2 {
                 CloseRequestResponse::KeepWindowShown
@@ -491,10 +585,8 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
         });
     }
 
-    // Initial check
     popup_trigger_check(&popup, &state, &archive, &output_dir);
 
-    // Recheck with password
     {
         let weak = popup.as_weak();
         let st = Arc::clone(&state);
@@ -507,7 +599,6 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
         });
     }
 
-    // Open full UI if user wants advanced options or file preview
     {
         let weak = popup.as_weak();
         let sw = Arc::clone(&switch_to_full);
@@ -519,7 +610,6 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
         });
     }
 
-    // Open extracted folder
     {
         let st = Arc::clone(&state);
         let out_ref = Arc::clone(&output_dir);
@@ -534,7 +624,6 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
         });
     }
 
-    // Cancel or close button
     {
         let weak = popup.as_weak();
         let st = Arc::clone(&state);
@@ -544,7 +633,7 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
                 if !w.get_is_cancelling() {
                     st.cancel_flag.store(true, Ordering::Release);
                     w.set_is_cancelling(true);
-                    w.set_progress_title("Membatalkan dengan aman...".into());
+                    w.set_progress_title("Membatalkan…".into());
                 }
             } else {
                 let _ = w.hide();
@@ -552,12 +641,12 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
         });
     }
 
-    // Start extraction
     {
         let weak = popup.as_weak();
         let st = Arc::clone(&state);
         let arch = archive.clone();
         let out_ref = Arc::clone(&output_dir);
+        let sref = Arc::clone(&settings);
         popup.on_start_extract(move || {
             let Some(w) = weak.upgrade() else { return };
             let target_dir = out_ref.lock().unwrap().clone();
@@ -565,6 +654,7 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
                 let pw = w.get_password().to_string();
                 if pw.is_empty() { None } else { Some(pw) }
             };
+            let cur_settings = sref.lock().unwrap().clone();
             let is_resume = w.get_has_pending_journal();
             let original_size = st.original_archive_size.load(Ordering::Acquire);
 
@@ -576,24 +666,16 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
             w.set_phase(2);
             w.set_is_cancelling(false);
             w.set_can_open_folder(false);
-            w.set_progress_title(
-                if is_resume {
-                    "Melanjutkan ekstraksi..."
-                } else {
-                    "Menyiapkan ekstraksi..."
-                }
-                .into(),
-            );
+            w.set_progress_title(if is_resume { "Melanjutkan" } else { "Mengekstrak" }.into());
+            w.set_percent_num("0".into());
+            w.set_eta_label("menghitung…".into());
             w.set_elapsed_text("0.0s".into());
             w.set_progress_fraction(0.0);
-            w.set_progress_indeterminate(true);
             w.set_progress_current_file("".into());
-            w.set_progress_count_text("".into());
-            w.set_show_shrink_bar(original_size > 0);
-            w.set_archive_remaining_fraction(1.0);
+            w.set_progress_speed_text("".into());
             w.set_archive_shrink_text(
                 if original_size > 0 {
-                    format!("{} tersisa • 0 B terhapus", format_bytes(original_size))
+                    format!("sisa arsip {}", format_bytes(original_size))
                 } else {
                     String::new()
                 }
@@ -610,7 +692,7 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
             let mut opts = build_extract_options(
                 &target_dir,
                 password,
-                &saved_settings,
+                &cur_settings,
                 Arc::clone(&st.cancel_flag),
             );
             opts.on_progress = Some(Arc::new(move |ev: &ProgressEvent| {
@@ -627,11 +709,11 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
                         if !w.get_is_cancelling() {
                             w.set_progress_title(snap.title.into());
                         }
+                        w.set_percent_num(snap.percent_num.into());
                         w.set_progress_fraction(snap.fraction);
-                        w.set_progress_indeterminate(snap.indeterminate);
+                        w.set_eta_label(snap.eta_label.into());
                         w.set_progress_current_file(snap.current_file.into());
-                        w.set_progress_count_text(snap.count_text.into());
-                        w.set_archive_remaining_fraction(snap.rem_fraction);
+                        w.set_progress_speed_text(snap.speed_text.into());
                         w.set_archive_shrink_text(snap.shrink_text.into());
                     });
                 }
@@ -640,7 +722,7 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
             let weak_done = w.as_weak();
             let st_done = Arc::clone(&st);
             let arch_done = arch.clone();
-            let out_done = Arc::clone(&out_ref);
+            let close_on_ok = cur_settings.auto_close_popup;
             std::thread::spawn(move || {
                 let res = extract_archive(&arch_done, &opts);
                 let elapsed = started_at.elapsed();
@@ -653,17 +735,24 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
                         Ok(outcome) => {
                             let (kind, msg) = format_outcome_message(&outcome, elapsed);
                             w.set_phase(3);
+                            w.set_progress_fraction(1.0);
                             w.set_can_open_folder(true);
                             w.set_result_kind(kind);
                             w.set_result_message(msg.into());
+                            if kind == 1 && close_on_ok {
+                                let wc = w.as_weak();
+                                Timer::single_shot(Duration::from_millis(900), move || {
+                                    if let Some(win) = wc.upgrade() {
+                                        let _ = win.hide();
+                                    }
+                                });
+                            }
                         }
                         Err(MeltzipError::PasswordRequired(_)) => {
                             w.set_phase(1);
                             w.set_show_password(true);
                             w.set_has_pending_journal(false);
-                            w.set_status_note(
-                                "Password salah atau dibutuhkan untuk file ini.".into(),
-                            );
+                            w.set_status_note("Password salah atau dibutuhkan.".into());
                             w.set_can_start(true);
                         }
                         Err(MeltzipError::Interrupted(_)) => {
@@ -671,15 +760,13 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
                             w.set_can_open_folder(true);
                             w.set_result_kind(2);
                             w.set_result_message(
-                                "Dibatalkan dengan aman. Progres tersimpan — klik kanan lagi untuk melanjutkan."
-                                    .into(),
+                                "Dibatalkan dengan aman. Klik kanan lagi untuk melanjutkan.".into(),
                             );
                         }
                         Err(err) => {
                             w.set_phase(3);
                             w.set_result_kind(3);
                             w.set_result_message(err.to_string().into());
-                            let _ = out_done;
                         }
                     }
                 });
@@ -688,7 +775,7 @@ fn run_popup_mode(archive: PathBuf, mode: TargetMode) -> PopupExit {
     }
 
     let run_res = popup.run();
-    drop(elapsed_timer);
+    drop(spin_timer);
     if let Err(err) = run_res {
         attach_parent_console_if_present();
         eprintln!("Error event loop popup MeltZip: {err}");
@@ -744,6 +831,9 @@ fn popup_trigger_check(
                     if report.file_count > 0 && !report.has_pending_journal {
                         meta.push_str(&format!(" • {} file", report.file_count));
                     }
+                    if let Some(extra) = report.estimated_extra_bytes_needed {
+                        meta.push_str(&format!(" • ekstra ~{}", format_bytes(extra)));
+                    }
                     w.set_archive_meta(meta.into());
 
                     let mut can_resume = true;
@@ -756,12 +846,12 @@ fn popup_trigger_check(
                         );
                         let msg = if pending.can_resume {
                             format!(
-                                "Ditemukan ekstraksi tertunda ({} file selesai, sisa {}).",
+                                "Tertunda: {} file selesai, sisa {}.",
                                 pending.completed_files,
                                 format_bytes(pending.remaining_bytes)
                             )
                         } else {
-                            "Ekstraksi tertunda ini tidak bisa dilanjutkan dengan aman.".to_string()
+                            "Ekstraksi tertunda ini tidak dapat dilanjutkan.".to_string()
                         };
                         w.set_status_note(msg.into());
                     } else {
@@ -769,7 +859,7 @@ fn popup_trigger_check(
                         if report.fits == Some(false) {
                             w.set_status_note(
                                 format!(
-                                    "Ruang disk tidak cukup (butuh ~{} ruang ekstra, tersedia {}).",
+                                    "Ruang disk tidak cukup (butuh ~{}, tersedia {}).",
                                     report
                                         .estimated_extra_bytes_needed
                                         .map(format_bytes)
@@ -789,7 +879,7 @@ fn popup_trigger_check(
                 Err(MeltzipError::PasswordRequired(_)) => {
                     w.set_has_pending_journal(false);
                     w.set_show_password(true);
-                    w.set_status_note("Arsip ini terkunci password. Masukkan sandi di bawah.".into());
+                    w.set_status_note("Arsip terkunci password.".into());
                     w.set_can_start(false);
                 }
                 Err(err) => {
@@ -803,7 +893,7 @@ fn popup_trigger_check(
 }
 
 // ============================================================================
-// Full Window Mode (Start Menu or "Buka di MeltZip...")
+// Full Window Mode (Start Menu or "Opsi →")
 // ============================================================================
 
 fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -> ExitCode {
@@ -819,75 +909,81 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
     let state = Arc::new(AppState::new());
     ui.set_menu_installed(context_menu::is_installed());
 
-    // Restore persisted extraction preferences.
     let saved = UserSettings::load();
     ui.set_opt_fast(saved.fast);
     ui.set_opt_verify(saved.verify);
     ui.set_opt_skip_damaged(saved.skip_damaged);
     ui.set_opt_preserve_mtime(saved.preserve_mtime);
+    ui.set_opt_auto_close(saved.auto_close_popup);
     ui.set_opt_overwrite_index(saved.overwrite_index);
     ui.set_opt_threads_index(saved.threads_index);
 
-    // Save preferences whenever an option changes.
+    // Apply Windows 11 rounded corners + spin animation
+    let frame_applied = Arc::new(AtomicBool::new(false));
+    let spin_timer = Timer::default();
     {
         let weak = ui.as_weak();
-        ui.on_options_changed(move || {
+        let st = Arc::clone(&state);
+        let applied = Arc::clone(&frame_applied);
+        let angle = Rc::new(std::cell::Cell::new(0.0f32));
+        spin_timer.start(TimerMode::Repeated, Duration::from_millis(50), move || {
             let Some(w) = weak.upgrade() else { return };
-            current_settings(&w).save();
-        });
-    }
-
-    // Native drag-and-drop via Slint's winit 0.30 window event hook.
-    {
-        let weak = ui.as_weak();
-        let st = Arc::clone(&state);
-        ui.window().on_winit_window_event(move |_win, event| {
-            match event {
-                WindowEvent::HoveredFile(_) => {
-                    if let Some(w) = weak.upgrade()
-                        && !w.get_is_running()
-                    {
-                        w.set_is_drag_hover(true);
-                    }
-                    EventResult::Propagate
-                }
-                WindowEvent::HoveredFileCancelled => {
-                    if let Some(w) = weak.upgrade() {
-                        w.set_is_drag_hover(false);
-                    }
-                    EventResult::Propagate
-                }
-                WindowEvent::DroppedFile(path) => {
-                    let dropped = path.clone();
-                    if let Some(w) = weak.upgrade() {
-                        w.set_is_drag_hover(false);
-                        if !w.get_is_running() && dropped.is_file() {
-                            select_archive(&w, &st, &dropped, TargetMode::ToFolder);
-                        }
-                    }
-                    EventResult::PreventDefault
-                }
-                _ => EventResult::Propagate,
+            if !applied.load(Ordering::Acquire) && w.window().has_winit_window() {
+                applied.store(true, Ordering::Release);
+                apply_win11_rounded_frame(w.window());
             }
-        });
-    }
-
-    // Keep elapsed timer ticking smoothly during extraction.
-    let elapsed_timer = Timer::default();
-    {
-        let weak = ui.as_weak();
-        let st = Arc::clone(&state);
-        elapsed_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
-            let started = *st.started_at.lock().unwrap();
-            if let (Some(t0), Some(w)) = (started, weak.upgrade())
-                && w.get_is_running()
+            if w.get_is_checking() || w.get_is_running() {
+                let next = (angle.get() + 9.0) % 360.0;
+                angle.set(next);
+                w.set_spin_angle(next);
+            }
+            if w.get_is_running()
+                && let Some(t0) = *st.started_at.lock().unwrap()
             {
                 w.set_elapsed_text(format_duration(t0.elapsed()).into());
             }
         });
     }
 
-    // Intercept window close while extraction is active so we cancel cleanly via journal.
+    // Frameless drag / minimize / close
+    {
+        let weak = ui.as_weak();
+        ui.on_drag_window(move || {
+            if let Some(w) = weak.upgrade() {
+                w.window().with_winit_window(|win| {
+                    let _ = win.drag_window();
+                });
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_minimize_window(move || {
+            if let Some(w) = weak.upgrade() {
+                w.window().with_winit_window(|win| {
+                    win.set_minimized(true);
+                });
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let st = Arc::clone(&state);
+        ui.on_close_window(move || {
+            let Some(w) = weak.upgrade() else { return };
+            if w.get_is_running() {
+                if !w.get_is_cancelling() {
+                    st.cancel_flag.store(true, Ordering::Release);
+                    w.set_is_cancelling(true);
+                    w.set_progress_title("Membatalkan…".into());
+                }
+            } else {
+                let _ = w.hide();
+            }
+        });
+    }
+
+    // Intercept OS close (Alt+F4) while extracting
     {
         let weak = ui.as_weak();
         let st = Arc::clone(&state);
@@ -898,7 +994,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
             if w.get_is_running() && !w.get_is_cancelling() {
                 st.cancel_flag.store(true, Ordering::Release);
                 w.set_is_cancelling(true);
-                w.set_progress_title("Membatalkan dengan aman...".into());
+                w.set_progress_title("Membatalkan…".into());
                 CloseRequestResponse::KeepWindowShown
             } else if w.get_is_running() {
                 CloseRequestResponse::KeepWindowShown
@@ -908,7 +1004,49 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
         });
     }
 
-    // Toggle classic Windows Explorer right-click menu.
+    // Save preferences on change
+    {
+        let weak = ui.as_weak();
+        ui.on_options_changed(move || {
+            let Some(w) = weak.upgrade() else { return };
+            current_settings(&w).save();
+        });
+    }
+
+    // Native drag-and-drop
+    {
+        let weak = ui.as_weak();
+        let st = Arc::clone(&state);
+        ui.window().on_winit_window_event(move |_win, event| match event {
+            WindowEvent::HoveredFile(_) => {
+                if let Some(w) = weak.upgrade()
+                    && !w.get_is_running()
+                {
+                    w.set_is_drag_hover(true);
+                }
+                EventResult::Propagate
+            }
+            WindowEvent::HoveredFileCancelled => {
+                if let Some(w) = weak.upgrade() {
+                    w.set_is_drag_hover(false);
+                }
+                EventResult::Propagate
+            }
+            WindowEvent::DroppedFile(path) => {
+                let dropped = path.clone();
+                if let Some(w) = weak.upgrade() {
+                    w.set_is_drag_hover(false);
+                    if !w.get_is_running() && dropped.is_file() {
+                        select_archive(&w, &st, &dropped, TargetMode::ToFolder);
+                    }
+                }
+                EventResult::PreventDefault
+            }
+            _ => EventResult::Propagate,
+        });
+    }
+
+    // Context menu toggle
     {
         let weak = ui.as_weak();
         ui.on_toggle_context_menu(move || {
@@ -919,7 +1057,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
                         w.set_menu_installed(false);
                         w.set_menu_note_is_error(false);
                         w.set_menu_note(
-                            format!("Menu klik kanan dihapus ({count} ekstensi).").into(),
+                            format!("Menu klik kanan klasik dihapus ({count} ekstensi).").into(),
                         );
                     }
                     Err(err) => {
@@ -935,8 +1073,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
                             w.set_menu_note_is_error(false);
                             w.set_menu_note(
                                 format!(
-                                    "Menu klik kanan klasik dipasang untuk {count} ekstensi. \
-                                     Di Windows 11, muncul di 'Show more options' (Shift + Klik Kanan)."
+                                    "Menu klik kanan klasik dipasang ({count} ekstensi, Show more options di Windows 11)."
                                 )
                                 .into(),
                             );
@@ -955,7 +1092,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
         });
     }
 
-    // Pick archive file.
+    // Pick archive / clear archive
     {
         let weak = ui.as_weak();
         let st = Arc::clone(&state);
@@ -988,8 +1125,31 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
             });
         });
     }
+    {
+        let weak = ui.as_weak();
+        let st = Arc::clone(&state);
+        ui.on_clear_archive(move || {
+            let Some(w) = weak.upgrade() else { return };
+            if w.get_is_running() {
+                return;
+            }
+            st.check_seq.fetch_add(1, Ordering::AcqRel);
+            w.set_archive_path("".into());
+            w.set_archive_name("".into());
+            w.set_output_dir("".into());
+            w.set_is_checking(false);
+            w.set_has_report(false);
+            w.set_check_error("".into());
+            w.set_has_pending_journal(false);
+            w.set_show_password_row(false);
+            w.set_password("".into());
+            w.set_can_extract(false);
+            clear_result(&w);
+            clear_entries(&w, &st);
+        });
+    }
 
-    // Pick output directory.
+    // Pick output dir
     {
         let weak = ui.as_weak();
         let st = Arc::clone(&state);
@@ -1028,7 +1188,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
         });
     }
 
-    // Quick target buttons.
+    // Quick destination buttons
     {
         let weak = ui.as_weak();
         let st = Arc::clone(&state);
@@ -1058,7 +1218,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
         });
     }
 
-    // Password, entry preview & recheck.
+    // Password, entry preview & search filter
     {
         let weak = ui.as_weak();
         ui.on_toggle_password_row(move || {
@@ -1078,10 +1238,22 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
                 return;
             }
             w.set_show_entries(true);
-            if w.get_entry_rows().row_count() > 0 && w.get_list_error().is_empty() {
+            if !st.all_entries.lock().unwrap().is_empty() && w.get_list_error().is_empty() {
                 return;
             }
             trigger_list(&w, &st);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let st = Arc::clone(&state);
+        ui.on_filter_entries(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let filter = w.get_list_filter().to_string();
+            let guard = st.all_entries.lock().unwrap();
+            let (summary, model) = build_filtered_rows(&guard, &filter);
+            w.set_list_summary(summary.into());
+            w.set_entry_rows(model);
         });
     }
     {
@@ -1096,7 +1268,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
         });
     }
 
-    // Open output folder.
+    // Open folder & extract/cancel
     {
         let weak = ui.as_weak();
         let st = Arc::clone(&state);
@@ -1111,8 +1283,6 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
             open_folder_in_explorer(&target);
         });
     }
-
-    // Extract / Cancel button.
     {
         let weak = ui.as_weak();
         let st = Arc::clone(&state);
@@ -1122,7 +1292,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
                 if !w.get_is_cancelling() {
                     st.cancel_flag.store(true, Ordering::Release);
                     w.set_is_cancelling(true);
-                    w.set_progress_title("Membatalkan dengan aman...".into());
+                    w.set_progress_title("Membatalkan…".into());
                 }
                 return;
             }
@@ -1135,7 +1305,7 @@ fn run_full_window(initial_archive: Option<PathBuf>, initial_mode: TargetMode) -
     }
 
     let run_res = ui.run();
-    drop(elapsed_timer);
+    drop(spin_timer);
     if let Err(err) = run_res {
         attach_parent_console_if_present();
         eprintln!("Error event loop GUI: {err}");
@@ -1152,6 +1322,7 @@ fn current_settings(w: &MainWindow) -> UserSettings {
         preserve_mtime: w.get_opt_preserve_mtime(),
         overwrite_index: w.get_opt_overwrite_index(),
         threads_index: w.get_opt_threads_index(),
+        auto_close_popup: w.get_opt_auto_close(),
     }
 }
 
@@ -1174,16 +1345,23 @@ fn clear_result(w: &MainWindow) {
 
 fn clear_entries(w: &MainWindow, state: &Arc<AppState>) {
     state.list_seq.fetch_add(1, Ordering::AcqRel);
+    state.all_entries.lock().unwrap().clear();
     w.set_show_entries(false);
     w.set_is_listing(false);
     w.set_list_error("".into());
     w.set_list_summary("".into());
+    w.set_list_filter("".into());
     w.set_entry_rows(ModelRc::new(VecModel::<ArchiveEntryRow>::default()));
 }
 
 fn select_archive(w: &MainWindow, state: &Arc<AppState>, path: &Path, mode: TargetMode) {
     let out = default_output_dir(path, mode);
+    let fname = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
     w.set_archive_path(path.to_string_lossy().as_ref().into());
+    w.set_archive_name(fname.into());
     w.set_output_dir(out.to_string_lossy().as_ref().into());
     clear_result(w);
     clear_entries(w, state);
@@ -1216,26 +1394,11 @@ fn trigger_list(w: &MainWindow, state: &Arc<AppState>) {
             w.set_is_listing(false);
             match res {
                 Ok(entries) => {
-                    let count = entries.len();
-                    let rows: Vec<ArchiveEntryRow> = entries
-                        .into_iter()
-                        .map(|e| ArchiveEntryRow {
-                            name: e.name.into(),
-                            size: if e.is_dir {
-                                "—".into()
-                            } else {
-                                e.uncompressed_size
-                                    .map(format_bytes)
-                                    .unwrap_or_else(|| "?".into())
-                                    .into()
-                            },
-                            method: e.method.into(),
-                            is_dir: e.is_dir,
-                            encrypted: e.encrypted,
-                        })
-                        .collect();
-                    w.set_list_summary(format!("Isi arsip ({count} item):").into());
-                    w.set_entry_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+                    let filter = w.get_list_filter().to_string();
+                    let (summary, model) = build_filtered_rows(&entries, &filter);
+                    *st.all_entries.lock().unwrap() = entries;
+                    w.set_list_summary(summary.into());
+                    w.set_entry_rows(model);
                 }
                 Err(err) => {
                     if matches!(err, MeltzipError::PasswordRequired(_)) {
@@ -1299,10 +1462,7 @@ fn trigger_check(w: &MainWindow, state: &Arc<AppState>, preserve_result: bool) {
                     w.set_can_extract(false);
                     if matches!(err, MeltzipError::PasswordRequired(_)) {
                         w.set_show_password_row(true);
-                        w.set_check_error(
-                            "Arsip terkunci password. Masukkan sandi di atas lalu tekan Cek."
-                                .into(),
-                        );
+                        w.set_check_error("Arsip terkunci password. Masukkan sandi di atas.".into());
                     } else {
                         w.set_check_error(err.to_string().into());
                     }
@@ -1319,7 +1479,7 @@ fn apply_report(w: &MainWindow, state: &Arc<AppState>, report: &ArchiveReport) {
 
     let mut fmt_label = report.format.short_name().to_string();
     if report.is_solid {
-        fmt_label.push_str(" (solid)");
+        fmt_label.push_str(" solid");
     }
     if report.volumes.len() > 1 {
         fmt_label.push_str(&format!(" • {} bagian", report.volumes.len()));
@@ -1342,7 +1502,6 @@ fn apply_report(w: &MainWindow, state: &Arc<AppState>, report: &ArchiveReport) {
         .total_uncompressed_size
         .map(format_bytes)
         .unwrap_or_else(|| "—".to_string());
-
     let free_label = format_bytes(report.output_volume.available_bytes);
     let extra_label = report
         .estimated_extra_bytes_needed
@@ -1366,13 +1525,13 @@ fn apply_report(w: &MainWindow, state: &Arc<AppState>, report: &ArchiveReport) {
         w.set_output_dir(pending.output_dir.to_string_lossy().as_ref().into());
         let summary = if pending.can_resume {
             format!(
-                "Ekstraksi sebelumnya tertunda: {} file selesai, sisa {} dari {}. Klik 'Lanjutkan' untuk meneruskan.",
+                "Ekstraksi tertunda: {} file selesai, sisa {} dari {}.",
                 pending.completed_files,
                 format_bytes(pending.remaining_bytes),
                 format_bytes(pending.original_total_bytes),
             )
         } else {
-            "Ekstraksi tertunda ini tidak dapat dilanjutkan dengan aman.".to_string()
+            "Ekstraksi tertunda ini tidak dapat dilanjutkan.".to_string()
         };
         w.set_pending_summary(summary.into());
     } else {
@@ -1381,22 +1540,10 @@ fn apply_report(w: &MainWindow, state: &Arc<AppState>, report: &ArchiveReport) {
     }
 
     let solid_info = if !report.solid_blocks.is_empty() {
-        let progressive = report
-            .solid_blocks
-            .iter()
-            .filter(|b| b.supports_progressive_free)
-            .count();
-        if progressive > 0 {
-            format!(
-                "Arsip 7z solid besar ({} blok) — ruang disk dibebaskan bertahap saat ekstraksi.",
-                report.solid_blocks.len()
-            )
-        } else {
-            format!(
-                "Arsip 7z solid besar ({} blok) — ruang disk dibebaskan setelah blok selesai.",
-                report.solid_blocks.len()
-            )
-        }
+        format!(
+            "Arsip 7z solid besar ({} blok) — ruang dibebaskan bertahap saat ekstraksi.",
+            report.solid_blocks.len()
+        )
     } else {
         String::new()
     };
@@ -1405,7 +1552,6 @@ fn apply_report(w: &MainWindow, state: &Arc<AppState>, report: &ArchiveReport) {
     w.set_report_entries(entries_label.into());
     w.set_report_archive_size(format_bytes(report.archive_size).into());
     w.set_report_uncompressed(uncompressed_label.into());
-    w.set_report_strategy("".into());
     w.set_report_free_space(free_label.into());
     w.set_report_extra_needed(extra_label.into());
     w.set_report_normal_needed(normal_label.into());
@@ -1447,26 +1593,19 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
     w.set_can_extract(false);
     w.set_can_open_folder(false);
     w.set_show_progress(true);
+    w.set_show_entries(false);
     w.set_result_kind(0);
     w.set_result_message("".into());
-    w.set_progress_title(
-        if is_resume {
-            "Melanjutkan ekstraksi..."
-        } else {
-            "Menyiapkan ekstraksi..."
-        }
-        .into(),
-    );
+    w.set_progress_title(if is_resume { "Melanjutkan" } else { "Mengekstrak" }.into());
+    w.set_percent_num("0".into());
+    w.set_eta_label("menghitung…".into());
     w.set_elapsed_text("0.0s".into());
     w.set_progress_fraction(0.0);
-    w.set_progress_indeterminate(true);
     w.set_progress_current_file("".into());
-    w.set_progress_count_text("".into());
-    w.set_show_shrink_bar(original_size > 0);
-    w.set_archive_remaining_fraction(1.0);
+    w.set_progress_speed_text("".into());
     w.set_archive_shrink_text(
         if original_size > 0 {
-            format!("{} tersisa • 0 B terhapus", format_bytes(original_size))
+            format!("sisa arsip {}", format_bytes(original_size))
         } else {
             String::new()
         }
@@ -1500,11 +1639,11 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
                 if !w.get_is_cancelling() {
                     w.set_progress_title(snap.title.into());
                 }
+                w.set_percent_num(snap.percent_num.into());
                 w.set_progress_fraction(snap.fraction);
-                w.set_progress_indeterminate(snap.indeterminate);
+                w.set_eta_label(snap.eta_label.into());
                 w.set_progress_current_file(snap.current_file.into());
-                w.set_progress_count_text(snap.count_text.into());
-                w.set_archive_remaining_fraction(snap.rem_fraction);
+                w.set_progress_speed_text(snap.speed_text.into());
                 w.set_archive_shrink_text(snap.shrink_text.into());
             });
         }
@@ -1525,18 +1664,11 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
             match res {
                 Ok(outcome) => {
                     let (kind, msg) = format_outcome_message(&outcome, elapsed);
-                    w.set_progress_indeterminate(false);
+                    w.set_percent_num("100".into());
                     w.set_progress_fraction(1.0);
-                    w.set_progress_title("Selesai".into());
+                    w.set_eta_label(format!("Selesai • {}", format_duration(elapsed)).into());
                     w.set_progress_current_file("File arsip asli sudah dihapus.".into());
-                    w.set_archive_remaining_fraction(0.0);
-                    w.set_archive_shrink_text(
-                        format!(
-                            "0 B tersisa • {} terhapus",
-                            format_bytes(outcome.original_archive_size)
-                        )
-                        .into(),
-                    );
+                    w.set_archive_shrink_text("sisa arsip 0 B".into());
                     w.set_has_pending_journal(false);
                     w.set_can_extract(false);
                     w.set_can_open_folder(true);
@@ -1544,8 +1676,7 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
                     w.set_result_message(msg.into());
                 }
                 Err(MeltzipError::Interrupted(_)) => {
-                    w.set_progress_indeterminate(false);
-                    w.set_progress_title("Dibatalkan dengan aman".into());
+                    w.set_eta_label("Tersimpan".into());
                     w.set_result_kind(2);
                     w.set_result_message(
                         "Dibatalkan dengan aman. Progres tersimpan — klik 'Lanjutkan' kapan saja."
@@ -1555,16 +1686,13 @@ fn start_extraction(w: &MainWindow, state: &Arc<AppState>) {
                     trigger_check(&w, &st, true);
                 }
                 Err(MeltzipError::PasswordRequired(_)) => {
-                    w.set_progress_indeterminate(false);
-                    w.set_progress_title("Password diperlukan".into());
                     w.set_show_password_row(true);
                     w.set_result_kind(3);
-                    w.set_result_message("Password salah atau dibutuhkan untuk file ini.".into());
+                    w.set_result_message("Password salah atau dibutuhkan.".into());
                     w.set_can_extract(true);
                 }
                 Err(err) => {
-                    w.set_progress_indeterminate(false);
-                    w.set_progress_title("Ekstraksi berhenti".into());
+                    w.set_eta_label("Gagal".into());
                     w.set_result_kind(3);
                     w.set_result_message(err.to_string().into());
                     trigger_check(&w, &st, true);
@@ -1687,6 +1815,17 @@ fn format_duration(d: Duration) -> String {
     }
 }
 
+fn format_eta(secs: f64) -> String {
+    let s = secs.ceil().max(1.0) as u64;
+    if s < 60 {
+        format!("{s} dtk")
+    } else if s < 3600 {
+        format!("{}m {:02}d", s / 60, s % 60)
+    } else {
+        format!("{}j {:02}m", s / 3600, (s % 3600) / 60)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1731,5 +1870,13 @@ mod tests {
                 mode: TargetMode::Here,
             }
         );
+    }
+
+    #[test]
+    fn eta_formats_human_readably() {
+        assert_eq!(format_eta(0.4), "1 dtk");
+        assert_eq!(format_eta(6.2), "7 dtk");
+        assert_eq!(format_eta(75.0), "1m 15d");
+        assert_eq!(format_eta(3720.0), "1j 02m");
     }
 }

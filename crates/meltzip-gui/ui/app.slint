@@ -1,13 +1,9 @@
 import {
-    Button,
     CheckBox,
     ComboBox,
     LineEdit,
     ListView,
-    Palette,
-    ProgressIndicator,
     ScrollView,
-    Spinner,
 } from "std-widgets.slint";
 
 export struct ArchiveEntryRow {
@@ -18,55 +14,208 @@ export struct ArchiveEntryRow {
     encrypted: bool,
 }
 
-component MetricItem inherits VerticalLayout {
-    in property <string> label;
-    in property <string> value;
-    in property <color> label-color;
-    in property <color> value-color;
+// Crisp animated 8-ray radial mark matching the sleek matte card aesthetic
+component StarburstIcon inherits Rectangle {
+    in property <bool> spinning: false;
+    in property <angle> spin-angle: 0deg;
+    width: 24px;
+    height: 24px;
 
-    spacing: 2px;
-    horizontal-stretch: 1;
-    min-width: 0px;
-
-    Text {
-        text: root.label;
-        font-size: 11px;
-        color: root.label-color;
-        overflow: elide;
-        min-width: 0px;
-    }
-
-    Text {
-        text: root.value;
-        font-size: 13px;
-        font-weight: 600;
-        color: root.value-color;
-        overflow: elide;
-        min-width: 0px;
+    Image {
+        width: 22px;
+        height: 22px;
+        x: 1px;
+        y: 1px;
+        source: @image-url("starburst.svg");
+        transform-rotation: root.spin-angle;
+        opacity: root.spinning ? 1.0 : 0.85;
     }
 }
 
-component Banner inherits Rectangle {
+// Outlined subtle pill chip (matches "Onboarding prototype" chip)
+component StatusChip inherits Rectangle {
     in property <string> text;
-    in property <color> fill;
-    in property <color> stroke;
-    in property <color> text-color;
+    in property <color> text-color: #a6a9ae;
+    in property <color> chip-border: #484b50;
+    in property <color> chip-bg: #26282b88;
 
-    background: root.fill;
-    border-color: root.stroke;
+    height: 24px;
+    border-radius: 12px;
+    background: root.chip-bg;
     border-width: 1px;
-    border-radius: 6px;
+    border-color: root.chip-border;
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 11px;
+        padding-right: 11px;
+
+        Text {
+            text: root.text;
+            font-size: 11px;
+            font-weight: 500;
+            color: root.text-color;
+            vertical-alignment: center;
+            overflow: elide;
+            min-width: 0px;
+        }
+    }
+}
+
+// Sleek glossy dark pill button (matches "More details →" button)
+component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 32px;
+    min-width: 78px;
+    border-radius: 16px;
+    opacity: root.enabled ? 1.0 : 0.42;
+    background: root.primary
+        ? (ta.pressed ? @linear-gradient(90deg, #aee84f 0%, #5ce3c9 100%)
+            : ta.has-hover ? @linear-gradient(90deg, #d4ff7a 0%, #86ffea 100%)
+            : @linear-gradient(90deg, #c6ff5e 0%, #72fce2 100%))
+        : (ta.pressed ? #141618
+            : ta.has-hover ? @linear-gradient(180deg, #3c4047 0%, #1d2024 100%)
+            : @linear-gradient(180deg, #2d3036 0%, #17191c 100%));
+    border-width: 1px;
+    border-color: root.primary
+        ? #e1ffaa66
+        : (ta.has-hover ? #787f89 : #565b63);
+    drop-shadow-blur: root.primary && root.enabled ? 14px : 6px;
+    drop-shadow-color: root.primary && root.enabled ? #72fce244 : #00000055;
+    drop-shadow-offset-y: 2px;
+
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 15px;
+        padding-right: 15px;
+        alignment: center;
+
+        Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: root.primary ? 700 : 500;
+            color: root.primary ? #111315 : #f2f3f5;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Tiny circular/square frameless window control button (– / ×)
+component WinCtrlBtn inherits Rectangle {
+    in property <string> symbol;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: ta.pressed ? (root.danger ? #6e2626 : #3c3f44)
+        : ta.has-hover ? (root.danger ? #8c2f2f : #34363b)
+        : transparent;
+
+    Text {
+        text: root.symbol;
+        font-size: 13px;
+        font-weight: 500;
+        color: ta.has-hover ? #ffffff : #9a9da3;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Luminous lime-to-mint glowing pill progress bar (hero centerpiece!)
+component GlowProgressBar inherits Rectangle {
+    in property <float> progress: 0.0;
+    in property <string> right-label: "";
+    in property <bool> show-error: false;
+    in property <bool> completed: false;
+
+    height: 36px;
+    border-radius: 18px;
+    background: #484b50aa;
+    clip: false;
+
+    private property <float> clamped: Math.clamp(root.progress, 0.0, 1.0);
+
+    // Active filled pill with soft luminous glow
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        height: parent.height;
+        width: root.clamped <= 0.001 ? 0px : Math.max(parent.height, parent.width * root.clamped);
+        border-radius: 18px;
+        visible: root.clamped > 0.001;
+        background: root.show-error
+            ? @linear-gradient(90deg, #ff7a7a 0%, #ef4444 100%)
+            : @linear-gradient(90deg, #c6ff5e 0%, #92ffab 48%, #6ffce3 100%);
+        drop-shadow-blur: root.show-error ? 12px : 18px;
+        drop-shadow-color: root.show-error ? #ef444455 : (root.completed ? #6ffce366 : #76fbd655);
+        drop-shadow-offset-y: 1px;
+
+        animate width { duration: 150ms; easing: ease-out; }
+    }
+
+    // Right-side label (ETA / status inside the track, like "Due July 28")
+    if root.right-label != "" : Text {
+        x: 16px;
+        y: 0px;
+        width: parent.width - 32px;
+        height: parent.height;
+        text: root.right-label;
+        font-size: 12px;
+        font-weight: 600;
+        color: root.progress > 0.80 ? #121517 : #e2e5e9;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+component NoticeStrip inherits Rectangle {
+    in property <string> text;
+    // 0 = info, 1 = ok, 2 = warn, 3 = error
+    in property <int> kind: 0;
+
+    border-radius: 10px;
+    background: root.kind == 1 ? #163327cc
+        : root.kind == 2 ? #382b12cc
+        : root.kind == 3 ? #3c1919cc
+        : #1c2c3dcc;
+    border-width: 1px;
+    border-color: root.kind == 1 ? #2d7a58
+        : root.kind == 2 ? #8a6421
+        : root.kind == 3 ? #913636
+        : #365f8a;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
         padding-top: 7px;
         padding-bottom: 7px;
 
         Text {
             text: root.text;
-            color: root.text-color;
             font-size: 12px;
+            color: root.kind == 1 ? #9ef5c8
+                : root.kind == 2 ? #fbd481
+                : root.kind == 3 ? #ffaaaa
+                : #a6d1ff;
             wrap: word-wrap;
             min-width: 0px;
             horizontal-stretch: 1;
@@ -75,39 +224,21 @@ component Banner inherits Rectangle {
 }
 
 // ============================================================================
-// Compact WinRAR-style popup for right-click "Ekstrak di sini" / "Ekstrak ke folder"
+// Compact Frameless Glowing-Bar Popup (for right-click "Ekstrak di sini" / "Ekstrak ke folder")
 // ============================================================================
 export component ExtractPopup inherits Window {
     title: "MeltZip";
     icon: @image-url("icon.png");
-    preferred-width: 470px;
+    no-frame: true;
+    preferred-width: 440px;
+    preferred-height: 248px;
     min-width: 420px;
-    max-width: 560px;
-    background: Palette.background;
-
-    private property <bool> is-dark: Palette.color-scheme == ColorScheme.dark;
-    private property <color> muted-fg: root.is-dark ? #a6a6a6 : #5c5c5c;
-    private property <color> card-bg: root.is-dark ? #262626 : #ffffff;
-    private property <color> card-border: root.is-dark ? #3a3a3a : #e0e0e0;
-
-    private property <color> ok-bg: root.is-dark ? #143321 : #e8f5ec;
-    private property <color> ok-border: root.is-dark ? #24633e : #a7d7b8;
-    private property <color> ok-fg: root.is-dark ? #8be0a9 : #165b33;
-
-    private property <color> warn-bg: root.is-dark ? #362812 : #fff6e5;
-    private property <color> warn-border: root.is-dark ? #6e4f1d : #f0cf8c;
-    private property <color> warn-fg: root.is-dark ? #f5cb75 : #7a4f06;
-
-    private property <color> err-bg: root.is-dark ? #3b1818 : #fdecec;
-    private property <color> err-border: root.is-dark ? #7a2d2d : #f0b2b2;
-    private property <color> err-fg: root.is-dark ? #f79c9c : #8a1f1f;
-
-    private property <color> info-bg: root.is-dark ? #15283d : #eaf3fc;
-    private property <color> info-border: root.is-dark ? #29507a : #b3d2f2;
-    private property <color> info-fg: root.is-dark ? #8fc2f7 : #16497a;
+    max-width: 540px;
+    background: #1c1d1f;
 
     // 0 = checking, 1 = confirm/ready, 2 = extracting, 3 = done/error
     in-out property <int> phase: 0;
+    in-out property <angle> spin-angle: 0deg;
     in-out property <string> mode-title: "Ekstrak di sini";
     in-out property <string> archive-name: "";
     in-out property <string> archive-meta: "";
@@ -116,18 +247,20 @@ export component ExtractPopup inherits Window {
     in-out property <string> status-note: "";
     in-out property <bool> show-password: false;
     in-out property <string> password: "";
+    in-out property <bool> auto-close: false;
     in-out property <bool> can-start: false;
     in-out property <bool> is-cancelling: false;
     in-out property <bool> can-open-folder: false;
 
-    // Progress
-    in-out property <string> progress-title: "Mengekstrak...";
+    // Hero progress
+    in-out property <string> progress-title: "Mengekstrak";
+    in-out property <string> percent-num: "0";
+    in-out property <string> eta-label: "";
     in-out property <string> elapsed-text: "";
     in-out property <float> progress-fraction: 0.0;
     in-out property <bool> progress-indeterminate: false;
     in-out property <string> progress-current-file: "";
-    in-out property <string> progress-count-text: "";
-    in-out property <bool> show-shrink-bar: false;
+    in-out property <string> progress-speed-text: "";
     in-out property <float> archive-remaining-fraction: 1.0;
     in-out property <string> archive-shrink-text: "";
 
@@ -135,339 +268,329 @@ export component ExtractPopup inherits Window {
     in-out property <int> result-kind: 0;
     in-out property <string> result-message: "";
 
+    callback drag-window();
+    callback minimize-window();
     callback start-extract();
     callback cancel-or-close();
     callback open-full-ui();
     callback open-output-folder();
     callback recheck-password();
+    callback toggle-auto-close();
 
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        alignment: start;
+    // Matte charcoal surface with subtle top rim sheen
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: @linear-gradient(180deg, #323336 0%, #242527 32%, #1c1d1f 75%, #161718 100%);
+        border-width: 1px;
+        border-color: @linear-gradient(180deg, #54565c 0%, #2f3033 50%, #222326 100%);
 
-        // Compact Header with Icon
-        HorizontalLayout {
+        // Background drag surface (sits behind interactive buttons/inputs)
+        TouchArea {
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                    root.drag-window();
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding-left: 22px;
+            padding-right: 22px;
+            padding-top: 18px;
+            padding-bottom: 18px;
             spacing: 12px;
-            alignment: start;
+            alignment: space-between;
 
-            Image {
-                source: @image-url("icon.png");
-                width: 38px;
-                height: 38px;
-                image-fit: contain;
-            }
-
-            VerticalLayout {
-                spacing: 2px;
-                horizontal-stretch: 1;
-                alignment: center;
-                min-width: 0px;
-
-                Text {
-                    text: root.archive-name != "" ? root.archive-name : "MeltZip";
-                    font-size: 14px;
-                    font-weight: 700;
-                    color: Palette.foreground;
-                    overflow: elide;
-                    min-width: 0px;
-                }
-
-                Text {
-                    text: root.phase == 2
-                        ? root.progress-title
-                        : (root.archive-meta != "" ? root.archive-meta : root.mode-title);
-                    font-size: 12px;
-                    color: root.muted-fg;
-                    overflow: elide;
-                    min-width: 0px;
-                }
-            }
-
-            if root.phase == 2 && root.elapsed-text != "" : Text {
-                text: root.elapsed-text;
-                font-size: 12px;
-                color: root.muted-fg;
-                vertical-alignment: center;
-            }
-        }
-
-        // Checking phase
-        if root.phase == 0 : HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
-            padding-top: 6px;
-            padding-bottom: 6px;
-
-            Spinner {
-                indeterminate: true;
-                width: 18px;
-                height: 18px;
-            }
-
-            Text {
-                text: "Memeriksa arsip...";
-                font-size: 12px;
-                color: root.muted-fg;
-                vertical-alignment: center;
-            }
-        }
-
-        // Confirm / Ready phase
-        if root.phase == 1 : VerticalLayout {
-            spacing: 10px;
-
-            Rectangle {
-                background: root.card-bg;
-                border-color: root.card-border;
-                border-width: 1px;
-                border-radius: 6px;
-
-                VerticalLayout {
-                    padding: 10px;
-                    spacing: 4px;
-
-                    Text {
-                        text: root.mode-title + " ke:";
-                        font-size: 11px;
-                        color: root.muted-fg;
-                    }
-
-                    Text {
-                        text: root.target-display;
-                        font-size: 12px;
-                        font-weight: 600;
-                        color: Palette.foreground;
-                        overflow: elide;
-                        min-width: 0px;
-                    }
-                }
-            }
-
-            if root.has-pending-journal : Banner {
-                text: root.status-note;
-                fill: root.info-bg;
-                stroke: root.info-border;
-                text-color: root.info-fg;
-            }
-
-            if !root.has-pending-journal && root.status-note != "" : Banner {
-                text: root.status-note;
-                fill: root.err-bg;
-                stroke: root.err-border;
-                text-color: root.err-fg;
-            }
-
-            if root.show-password : HorizontalLayout {
-                spacing: 8px;
-
-                LineEdit {
-                    text <=> root.password;
-                    placeholder-text: "Masukkan password arsip...";
-                    input-type: InputType.password;
-                    height: 34px;
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    accepted => { root.recheck-password(); }
-                }
-
-                Button {
-                    text: "Cek";
-                    height: 34px;
-                    width: 64px;
-                    clicked => { root.recheck-password(); }
-                }
-            }
-
-            Text {
-                text: "File arsip asli akan dihapus permanen setelah selesai ekstrak.";
-                font-size: 11px;
-                color: root.muted-fg;
-                wrap: word-wrap;
-            }
-        }
-
-        // Extracting phase (compact WinRAR-style progress)
-        if root.phase == 2 : VerticalLayout {
-            spacing: 8px;
-
-            ProgressIndicator {
-                progress: root.progress-fraction;
-                indeterminate: root.progress-indeterminate;
-                height: 6px;
-            }
-
+            // Top Row: starburst mark + window controls
             HorizontalLayout {
-                spacing: 8px;
+                alignment: space-between;
 
-                Text {
-                    text: root.progress-current-file;
-                    font-size: 11px;
-                    color: root.muted-fg;
-                    overflow: elide;
-                    min-width: 0px;
-                    horizontal-stretch: 1;
+                StarburstIcon {
+                    spinning: root.phase == 0 || root.phase == 2;
+                    spin-angle: root.spin-angle;
                 }
-
-                Text {
-                    text: root.progress-count-text;
-                    font-size: 11px;
-                    color: Palette.foreground;
-                }
-            }
-
-            if root.show-shrink-bar : VerticalLayout {
-                spacing: 4px;
-                padding-top: 2px;
 
                 HorizontalLayout {
+                    spacing: 4px;
+                    alignment: end;
+
+                    WinCtrlBtn {
+                        symbol: "–";
+                        clicked => { root.minimize-window(); }
+                    }
+
+                    WinCtrlBtn {
+                        symbol: "×";
+                        danger: true;
+                        clicked => { root.cancel-or-close(); }
+                    }
+                }
+            }
+
+            // Title + subtle outlined filename chip
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                Text {
+                    text: root.phase == 0 ? "Memeriksa"
+                        : root.phase == 1 ? (root.has-pending-journal ? "Lanjutkan" : root.mode-title)
+                        : root.phase == 2 ? root.progress-title
+                        : (root.result-kind == 1 ? "Selesai" : (root.result-kind == 2 ? "Dihentikan" : "Gagal"));
+                    font-size: 18px;
+                    font-weight: 600;
+                    color: #f4f5f7;
+                    vertical-alignment: center;
+                }
+
+                StatusChip {
+                    text: root.archive-name != "" ? root.archive-name : "MeltZip";
+                    max-width: 210px;
+                }
+            }
+
+            // PHASE 0: Checking
+            if root.phase == 0 : VerticalLayout {
+                spacing: 10px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+
+                Text {
+                    text: "Membaca struktur arsip & sisa ruang disk…";
+                    font-size: 13px;
+                    color: #9da0a6;
+                }
+
+                GlowProgressBar {
+                    progress: 0.18;
+                    right-label: "Memeriksa…";
+                }
+            }
+
+            // PHASE 1: Confirm / Ready (clean, compact, 1-click)
+            if root.phase == 1 : VerticalLayout {
+                spacing: 8px;
+
+                Text {
+                    text: "→ " + root.target-display;
+                    font-size: 12px;
+                    color: #d0d3d8;
+                    overflow: elide;
+                    min-width: 0px;
+                }
+
+                Text {
+                    text: (root.archive-meta != "" ? root.archive-meta + "  •  " : "")
+                        + "Arsip asli dihapus setelah selesai";
+                    font-size: 11px;
+                    color: #8a8d94;
+                    overflow: elide;
+                    min-width: 0px;
+                }
+
+                if root.status-note != "" : NoticeStrip {
+                    text: root.status-note;
+                    kind: root.has-pending-journal ? 0 : 3;
+                }
+
+                if root.show-password : HorizontalLayout {
                     spacing: 8px;
 
-                    Text {
-                        text: "Sisa file arsip asli";
-                        font-size: 11px;
-                        color: root.muted-fg;
-                    }
-
-                    Text {
-                        text: root.archive-shrink-text;
-                        font-size: 11px;
-                        color: root.muted-fg;
-                        horizontal-alignment: right;
+                    LineEdit {
+                        text <=> root.password;
+                        placeholder-text: "Masukkan sandi arsip…";
+                        input-type: InputType.password;
+                        height: 32px;
                         horizontal-stretch: 1;
-                        overflow: elide;
                         min-width: 0px;
+                        accepted => { root.recheck-password(); }
                     }
-                }
 
-                Rectangle {
-                    height: 7px;
-                    border-radius: 4px;
-                    background: root.card-border;
-                    clip: true;
-
-                    Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        height: parent.height;
-                        width: parent.width * Math.clamp(root.archive-remaining-fraction, 0.0, 1.0);
-                        border-radius: 4px;
-                        background: Palette.accent-background;
-
-                        animate width { duration: 140ms; }
+                    PillButton {
+                        text: "Cek";
+                        height: 32px;
+                        min-width: 60px;
+                        clicked => { root.recheck-password(); }
                     }
                 }
             }
-        }
 
-        // Result phase
-        if root.phase == 3 && root.result-kind != 0 : Banner {
-            text: root.result-message;
-            fill: root.result-kind == 1 ? root.ok-bg
-                : root.result-kind == 2 ? root.warn-bg
-                : root.err-bg;
-            stroke: root.result-kind == 1 ? root.ok-border
-                : root.result-kind == 2 ? root.warn-border
-                : root.err-border;
-            text-color: root.result-kind == 1 ? root.ok-fg
-                : root.result-kind == 2 ? root.warn-fg
-                : root.err-fg;
-        }
+            // PHASE 2: Hero Progress ("65%" + glowing lime-mint pill bar + ETA inside track!)
+            if root.phase == 2 : VerticalLayout {
+                spacing: 10px;
 
-        // Footer Buttons
-        HorizontalLayout {
-            spacing: 8px;
-            padding-top: 2px;
+                HorizontalLayout {
+                    spacing: 2px;
+                    alignment: start;
 
-            if root.phase == 1 : Button {
-                text: "Opsi lengkap...";
-                height: 34px;
-                clicked => { root.open-full-ui(); }
+                    Text {
+                        text: root.percent-num;
+                        font-size: 42px;
+                        font-weight: 600;
+                        color: #f5f6f8;
+                        vertical-alignment: bottom;
+                    }
+
+                    Text {
+                        text: "%";
+                        font-size: 38px;
+                        font-weight: 400;
+                        color: #777a80;
+                        vertical-alignment: bottom;
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    VerticalLayout {
+                        alignment: end;
+                        spacing: 1px;
+                        padding-bottom: 6px;
+
+                        Text {
+                            text: root.progress-speed-text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: #d6dae0;
+                            horizontal-alignment: right;
+                        }
+
+                        Text {
+                            text: root.archive-shrink-text;
+                            font-size: 11px;
+                            color: #8a8d94;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+
+                GlowProgressBar {
+                    progress: root.progress-fraction;
+                    right-label: root.eta-label;
+                }
             }
 
-            if root.phase == 3 && root.can-open-folder : Button {
-                text: "Buka Folder";
-                height: 34px;
-                clicked => { root.open-output-folder(); }
+            // PHASE 3: Done / Error (same sleek hero visual!)
+            if root.phase == 3 : VerticalLayout {
+                spacing: 10px;
+
+                GlowProgressBar {
+                    progress: root.result-kind == 1 ? 1.0 : root.progress-fraction;
+                    completed: root.result-kind == 1;
+                    show-error: root.result-kind == 3;
+                    right-label: root.result-kind == 1
+                        ? (root.elapsed-text != "" ? "Selesai • " + root.elapsed-text : "Selesai")
+                        : (root.result-kind == 2 ? "Tersimpan" : "Gagal");
+                }
+
+                NoticeStrip {
+                    text: root.result-message;
+                    kind: root.result-kind;
+                }
             }
 
-            Rectangle { horizontal-stretch: 1; }
+            // Bottom Row: concise meta/toggle on left, glossy pill buttons on right
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
 
-            if root.phase != 2 : Button {
-                text: root.phase == 3 ? "Tutup" : "Batal";
-                height: 34px;
-                min-width: 80px;
-                clicked => { root.cancel-or-close(); }
-            }
+                // Left side
+                if root.phase == 1 : HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
 
-            if root.phase == 2 : Button {
-                text: root.is-cancelling ? "Membatalkan..." : "Batal Aman";
-                height: 34px;
-                min-width: 100px;
-                enabled: !root.is-cancelling;
-                clicked => { root.cancel-or-close(); }
-            }
+                    CheckBox {
+                        text: "Tutup otomatis";
+                        checked <=> root.auto-close;
+                        toggled => { root.toggle-auto-close(); }
+                    }
+                }
 
-            if root.phase == 1 : Button {
-                text: root.has-pending-journal ? "Lanjutkan" : "Ekstrak Sekarang";
-                primary: true;
-                height: 34px;
-                min-width: 124px;
-                enabled: root.can-start;
-                clicked => { root.start-extract(); }
+                if root.phase == 2 : Text {
+                    text: root.progress-current-file != "" ? root.progress-current-file : "Menyiapkan…";
+                    font-size: 11px;
+                    color: #8f9298;
+                    overflow: elide;
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                if root.phase == 0 || root.phase == 3 : Rectangle {
+                    horizontal-stretch: 1;
+                    height: 1px;
+                }
+
+                // Right side buttons
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+
+                    if root.phase == 1 : PillButton {
+                        text: "Opsi →";
+                        clicked => { root.open-full-ui(); }
+                    }
+
+                    if root.phase == 1 : PillButton {
+                        text: root.has-pending-journal ? "Lanjutkan →" : "Ekstrak →";
+                        primary: true;
+                        enabled: root.can-start;
+                        clicked => { root.start-extract(); }
+                    }
+
+                    if root.phase == 2 : PillButton {
+                        text: root.is-cancelling ? "Menyimpan…" : "Batal Aman";
+                        enabled: !root.is-cancelling;
+                        clicked => { root.cancel-or-close(); }
+                    }
+
+                    if root.phase == 3 && root.can-open-folder : PillButton {
+                        text: "Buka Folder →";
+                        primary: root.result-kind == 1;
+                        clicked => { root.open-output-folder(); }
+                    }
+
+                    if root.phase == 3 || root.phase == 0 : PillButton {
+                        text: "Tutup";
+                        clicked => { root.cancel-or-close(); }
+                    }
+                }
             }
         }
     }
 }
 
 // ============================================================================
-// Clean, beginner-friendly Main Window (for Start Menu or "Buka di MeltZip...")
+// Cohesive Sleek Dark-Matte Main Window (Start Menu or "Opsi →")
 // ============================================================================
 export component MainWindow inherits Window {
     title: "MeltZip";
     icon: @image-url("icon.png");
+    no-frame: true;
     preferred-width: 560px;
-    preferred-height: 510px;
+    preferred-height: 490px;
     min-width: 480px;
-    min-height: 400px;
-    background: Palette.background;
+    min-height: 420px;
+    background: #1c1d1f;
 
-    private property <bool> is-dark: Palette.color-scheme == ColorScheme.dark;
-    private property <color> muted-fg: root.is-dark ? #a6a6a6 : #5c5c5c;
-    private property <color> card-bg: root.is-dark ? #262626 : #ffffff;
-    private property <color> card-border: root.is-dark ? #3a3a3a : #e0e0e0;
+    in-out property <angle> spin-angle: 0deg;
 
-    private property <color> ok-bg: root.is-dark ? #143321 : #e8f5ec;
-    private property <color> ok-border: root.is-dark ? #24633e : #a7d7b8;
-    private property <color> ok-fg: root.is-dark ? #8be0a9 : #165b33;
-
-    private property <color> warn-bg: root.is-dark ? #362812 : #fff6e5;
-    private property <color> warn-border: root.is-dark ? #6e4f1d : #f0cf8c;
-    private property <color> warn-fg: root.is-dark ? #f5cb75 : #7a4f06;
-
-    private property <color> err-bg: root.is-dark ? #3b1818 : #fdecec;
-    private property <color> err-border: root.is-dark ? #7a2d2d : #f0b2b2;
-    private property <color> err-fg: root.is-dark ? #f79c9c : #8a1f1f;
-
-    private property <color> info-bg: root.is-dark ? #15283d : #eaf3fc;
-    private property <color> info-border: root.is-dark ? #29507a : #b3d2f2;
-    private property <color> info-fg: root.is-dark ? #8fc2f7 : #16497a;
-
-    // Context menu state
+    // Context menu & settings drawer
     in-out property <bool> menu-installed: false;
     in-out property <string> menu-note: "";
     in-out property <bool> menu-note-is-error: false;
+    in-out property <bool> show-advanced: false;
 
     // Path selection & drag-and-drop
     in-out property <string> archive-path: "";
+    in-out property <string> archive-name: "";
     in-out property <string> output-dir: "";
     in-out property <bool> dialog-open: false;
     in-out property <bool> is-drag-hover: false;
 
-    // Password & collapsible advanced options
+    // Password
     in-out property <bool> show-password-row: false;
     in-out property <string> password: "";
-    in-out property <bool> show-advanced: false;
 
     // Inspection state
     in-out property <bool> is-checking: false;
@@ -477,7 +600,6 @@ export component MainWindow inherits Window {
     in-out property <string> report-entries: "";
     in-out property <string> report-archive-size: "";
     in-out property <string> report-uncompressed: "";
-    in-out property <string> report-strategy: "";
     in-out property <string> report-free-space: "";
     in-out property <string> report-extra-needed: "";
     in-out property <string> report-normal-needed: "";
@@ -488,11 +610,12 @@ export component MainWindow inherits Window {
     in-out property <bool> has-pending-journal: false;
     in-out property <string> pending-summary: "";
 
-    // Entry list preview
+    // Entry list preview + search
     in-out property <bool> show-entries: false;
     in-out property <bool> is-listing: false;
     in-out property <string> list-error: "";
     in-out property <string> list-summary: "";
+    in-out property <string> list-filter: "";
     in-out property <[ArchiveEntryRow]> entry-rows: [];
 
     // Extraction options
@@ -500,21 +623,22 @@ export component MainWindow inherits Window {
     in-out property <bool> opt-verify: true;
     in-out property <bool> opt-skip-damaged: false;
     in-out property <bool> opt-preserve-mtime: true;
+    in-out property <bool> opt-auto-close: false;
     in-out property <int> opt-overwrite-index: 0;
     in-out property <int> opt-threads-index: 0;
 
-    // Progress & result state
+    // Hero progress & result state
     in-out property <bool> is-running: false;
     in-out property <bool> is-cancelling: false;
     in-out property <bool> show-progress: false;
     in-out property <string> progress-title: "";
+    in-out property <string> percent-num: "0";
+    in-out property <string> eta-label: "";
     in-out property <string> elapsed-text: "";
     in-out property <float> progress-fraction: 0.0;
     in-out property <bool> progress-indeterminate: false;
     in-out property <string> progress-current-file: "";
-    in-out property <string> progress-count-text: "";
-    in-out property <bool> show-shrink-bar: false;
-    in-out property <float> archive-remaining-fraction: 1.0;
+    in-out property <string> progress-speed-text: "";
     in-out property <string> archive-shrink-text: "";
     in-out property <int> result-kind: 0;
     in-out property <string> result-message: "";
@@ -523,717 +647,161 @@ export component MainWindow inherits Window {
     in-out property <bool> can-extract: false;
     in-out property <bool> can-open-folder: false;
 
+    callback drag-window();
+    callback minimize-window();
+    callback close-window();
     callback toggle-context-menu();
     callback pick-archive();
+    callback clear-archive();
     callback pick-output-dir();
     callback set-output-here();
     callback set-output-to-folder();
     callback recheck();
     callback toggle-entries();
+    callback filter-entries();
     callback toggle-password-row();
     callback options-changed();
     callback extract-or-cancel();
     callback open-output-folder();
 
-    VerticalLayout {
-        spacing: 0px;
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: @linear-gradient(180deg, #303134 0%, #232426 28%, #1b1c1e 75%, #151618 100%);
+        border-width: 1px;
+        border-color: @linear-gradient(180deg, #54565c 0%, #2f3033 50%, #222326 100%);
 
-        // Clean Header
-        Rectangle {
-            background: root.card-bg;
-
-            VerticalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 12px;
-                padding-bottom: 12px;
-                spacing: 6px;
-
-                HorizontalLayout {
-                    spacing: 12px;
-                    alignment: space-between;
-
-                    HorizontalLayout {
-                        spacing: 10px;
-                        alignment: start;
-
-                        Image {
-                            source: @image-url("icon.png");
-                            width: 34px;
-                            height: 34px;
-                            image-fit: contain;
-                        }
-
-                        VerticalLayout {
-                            spacing: 1px;
-                            alignment: center;
-
-                            Text {
-                                text: "MeltZip";
-                                font-size: 18px;
-                                font-weight: 700;
-                                color: Palette.foreground;
-                            }
-
-                            Text {
-                                text: "Ekstrak file tanpa makan ruang dobel • v0.2.2";
-                                font-size: 11px;
-                                color: root.muted-fg;
-                            }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: end;
-                        spacing: 8px;
-
-                        Button {
-                            text: root.menu-installed ? "Menu Klik Kanan: Aktif" : "Pasang Menu Klik Kanan";
-                            height: 32px;
-                            enabled: !root.is-running;
-                            clicked => { root.toggle-context-menu(); }
-                        }
-                    }
-                }
-
-                if root.menu-note != "" : Banner {
-                    text: root.menu-note;
-                    fill: root.menu-note-is-error ? root.err-bg : root.info-bg;
-                    stroke: root.menu-note-is-error ? root.err-border : root.info-border;
-                    text-color: root.menu-note-is-error ? root.err-fg : root.info-fg;
+        // Drag background surface
+        TouchArea {
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                    root.drag-window();
                 }
             }
         }
 
-        Rectangle {
-            height: 1px;
-            background: root.card-border;
-        }
+        VerticalLayout {
+            spacing: 0px;
 
-        // Scrollable Body (`alignment: start` prevents Slint from stretching widgets tall!)
-        ScrollView {
-            vertical-stretch: 1;
-            content-width: self.visible-width;
+            // Minimal Clean Header
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 16px;
+                padding-top: 16px;
+                padding-bottom: 12px;
+                spacing: 10px;
+                alignment: space-between;
 
-            VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                alignment: start;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
 
-                // Empty State Drop Zone (super friendly for beginners!)
-                if root.archive-path == "" : Rectangle {
-                    background: root.card-bg;
-                    border-color: root.card-border;
-                    border-width: 1px;
-                    border-radius: 10px;
-                    height: 180px;
+                    StarburstIcon {
+                        spinning: root.is-checking || root.is-running;
+                        spin-angle: root.spin-angle;
+                    }
 
-                    VerticalLayout {
-                        padding: 24px;
-                        spacing: 10px;
-                        alignment: center;
+                    Text {
+                        text: "MeltZip";
+                        font-size: 18px;
+                        font-weight: 600;
+                        color: #f4f5f7;
+                        vertical-alignment: center;
+                    }
 
-                        Text {
-                            text: "Tarik & lepaskan file arsip ke sini";
-                            font-size: 15px;
-                            font-weight: 700;
-                            color: Palette.foreground;
-                            horizontal-alignment: center;
-                        }
-
-                        Text {
-                            text: "Mendukung ZIP, 7z, RAR, dan TAR — atau klik tombol di bawah untuk memilih file";
-                            font-size: 12px;
-                            color: root.muted-fg;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
-                        }
-
-                        HorizontalLayout {
-                            alignment: center;
-                            padding-top: 4px;
-
-                            Button {
-                                text: "Pilih File Arsip...";
-                                primary: true;
-                                height: 36px;
-                                min-width: 156px;
-                                enabled: !root.is-running && !root.dialog-open;
-                                clicked => { root.pick-archive(); }
-                            }
-                        }
+                    StatusChip {
+                        text: "v0.3.0";
                     }
                 }
 
-                // Selected Archive & Destination Card (fixed crisp 34px control heights!)
-                if root.archive-path != "" : Rectangle {
-                    background: root.card-bg;
-                    border-color: root.card-border;
-                    border-width: 1px;
-                    border-radius: 8px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
 
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 10px;
+                    PillButton {
+                        text: root.show-advanced ? "Tutup Opsi" : "Pengaturan";
+                        height: 28px;
+                        min-width: 82px;
+                        clicked => { root.show-advanced = !root.show-advanced; }
+                    }
 
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: center;
+                    WinCtrlBtn {
+                        symbol: "–";
+                        clicked => { root.minimize-window(); }
+                    }
 
-                            Text {
-                                text: "File";
-                                width: 52px;
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: Palette.foreground;
-                                vertical-alignment: center;
-                            }
-
-                            LineEdit {
-                                text <=> root.archive-path;
-                                read-only: true;
-                                height: 34px;
-                                horizontal-stretch: 1;
-                                min-width: 0px;
-                            }
-
-                            Button {
-                                text: "Ganti...";
-                                height: 34px;
-                                min-width: 78px;
-                                enabled: !root.is-running && !root.dialog-open;
-                                clicked => { root.pick-archive(); }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: center;
-
-                            Text {
-                                text: "Simpan";
-                                width: 52px;
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: Palette.foreground;
-                                vertical-alignment: center;
-                            }
-
-                            LineEdit {
-                                text <=> root.output-dir;
-                                placeholder-text: "Folder tujuan...";
-                                height: 34px;
-                                enabled: !root.is-running && !root.has-pending-journal;
-                                horizontal-stretch: 1;
-                                min-width: 0px;
-                                accepted => { root.recheck(); }
-                            }
-
-                            Button {
-                                text: "Ubah...";
-                                height: 34px;
-                                min-width: 78px;
-                                enabled: !root.is-running && !root.dialog-open && !root.has-pending-journal;
-                                clicked => { root.pick-output-dir(); }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 8px;
-
-                            Rectangle { width: 52px; height: 1px; }
-
-                            Button {
-                                text: "Di sini";
-                                height: 30px;
-                                enabled: !root.is-running && !root.has-pending-journal;
-                                clicked => { root.set-output-here(); }
-                            }
-
-                            Button {
-                                text: "Folder baru";
-                                height: 30px;
-                                enabled: !root.is-running && !root.has-pending-journal;
-                                clicked => { root.set-output-to-folder(); }
-                            }
-
-                            Rectangle { horizontal-stretch: 1; }
-
-                            Button {
-                                text: root.show-entries ? "Tutup Isi" : "Lihat Isi";
-                                height: 30px;
-                                enabled: root.has-report && !root.has-pending-journal && !root.is-running;
-                                clicked => { root.toggle-entries(); }
-                            }
-
-                            Button {
-                                text: "Sandi";
-                                height: 30px;
-                                enabled: !root.is-running;
-                                clicked => { root.toggle-password-row(); }
-                            }
-                        }
-
-                        if root.show-password-row : HorizontalLayout {
-                            spacing: 8px;
-
-                            Text {
-                                text: "Sandi";
-                                width: 52px;
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: Palette.foreground;
-                                vertical-alignment: center;
-                            }
-
-                            LineEdit {
-                                text <=> root.password;
-                                placeholder-text: "Masukkan password arsip...";
-                                input-type: InputType.password;
-                                height: 34px;
-                                enabled: !root.is-running;
-                                horizontal-stretch: 1;
-                                min-width: 0px;
-                                accepted => { root.recheck(); }
-                            }
-
-                            Button {
-                                text: "Cek";
-                                height: 34px;
-                                min-width: 64px;
-                                enabled: !root.is-running && !root.is-checking;
-                                clicked => { root.recheck(); }
-                            }
-                        }
+                    WinCtrlBtn {
+                        symbol: "×";
+                        danger: true;
+                        clicked => { root.close-window(); }
                     }
                 }
+            }
 
-                // Inspection Summary Card
-                if root.is-checking || root.has-report || root.check-error != "" : Rectangle {
-                    background: root.card-bg;
-                    border-color: root.card-border;
-                    border-width: 1px;
-                    border-radius: 8px;
+            // Scrollable Content
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
 
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 10px;
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 4px;
+                    padding-bottom: 16px;
+                    spacing: 14px;
+                    alignment: start;
 
-                        if root.is-checking : HorizontalLayout {
-                            spacing: 10px;
-                            alignment: start;
+                    // Collapsible Settings Panel
+                    if root.show-advanced : Rectangle {
+                        border-radius: 14px;
+                        background: #232528cc;
+                        border-width: 1px;
+                        border-color: #3a3d42;
 
-                            Spinner {
-                                indeterminate: true;
-                                width: 18px;
-                                height: 18px;
-                            }
-
-                            Text {
-                                text: "Memeriksa arsip & ruang kosong...";
-                                font-size: 12px;
-                                color: root.muted-fg;
-                                vertical-alignment: center;
-                            }
-                        }
-
-                        if !root.is-checking && root.check-error != "" : Banner {
-                            text: root.check-error;
-                            fill: root.err-bg;
-                            stroke: root.err-border;
-                            text-color: root.err-fg;
-                        }
-
-                        if !root.is-checking && root.has-report : VerticalLayout {
-                            spacing: 10px;
-
-                            if root.has-pending-journal : Banner {
-                                text: root.pending-summary;
-                                fill: root.info-bg;
-                                stroke: root.info-border;
-                                text-color: root.info-fg;
-                            }
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 9px;
 
                             HorizontalLayout {
-                                spacing: 12px;
-
-                                MetricItem {
-                                    label: "Format";
-                                    value: root.report-format;
-                                    label-color: root.muted-fg;
-                                    value-color: Palette.foreground;
-                                }
-
-                                MetricItem {
-                                    label: "Jumlah Isi";
-                                    value: root.report-entries;
-                                    label-color: root.muted-fg;
-                                    value-color: Palette.foreground;
-                                }
-
-                                MetricItem {
-                                    label: "Ukuran Arsip";
-                                    value: root.report-archive-size;
-                                    label-color: root.muted-fg;
-                                    value-color: Palette.foreground;
-                                }
-                            }
-
-                            HorizontalLayout {
-                                spacing: 12px;
-
-                                MetricItem {
-                                    label: "Ukuran Setelah Ekstrak";
-                                    value: root.report-uncompressed;
-                                    label-color: root.muted-fg;
-                                    value-color: Palette.foreground;
-                                }
-
-                                MetricItem {
-                                    label: "Ruang Ekstra";
-                                    value: root.report-extra-needed;
-                                    label-color: root.muted-fg;
-                                    value-color: Palette.foreground;
-                                }
-
-                                MetricItem {
-                                    label: "Ruang Kosong";
-                                    value: root.report-free-space;
-                                    label-color: root.muted-fg;
-                                    value-color: Palette.foreground;
-                                }
-                            }
-
-                            if root.report-fits-label != "" : HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-
-                                Rectangle {
-                                    background: root.report-fits-state == 1 ? root.ok-bg
-                                        : root.report-fits-state == 2 ? root.err-bg
-                                        : root.info-bg;
-                                    border-color: root.report-fits-state == 1 ? root.ok-border
-                                        : root.report-fits-state == 2 ? root.err-border
-                                        : root.info-border;
-                                    border-width: 1px;
-                                    border-radius: 10px;
-                                    height: 24px;
-
-                                    HorizontalLayout {
-                                        padding-left: 10px;
-                                        padding-right: 10px;
-
-                                        Text {
-                                            text: root.report-fits-state == 1
-                                                ? "Ruang disk cukup (" + root.report-fits-label + ")"
-                                                : (root.report-fits-state == 2 ? "Ruang disk tidak cukup" : root.report-fits-label);
-                                            font-size: 11px;
-                                            font-weight: 600;
-                                            color: root.report-fits-state == 1 ? root.ok-fg
-                                                : root.report-fits-state == 2 ? root.err-fg
-                                                : root.info-fg;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
+                                alignment: space-between;
 
                                 Text {
-                                    text: "Cara biasa butuh " + root.report-normal-needed;
-                                    font-size: 11px;
-                                    color: root.muted-fg;
+                                    text: "Pengaturan & Menu Klik Kanan";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: #e6e8ec;
                                     vertical-alignment: center;
                                 }
-                            }
 
-                            if root.report-solid-info != "" : Banner {
-                                text: root.report-solid-info;
-                                fill: root.info-bg;
-                                stroke: root.info-border;
-                                text-color: root.info-fg;
-                            }
-
-                            if root.report-warnings != "" : Banner {
-                                text: root.report-warnings;
-                                fill: root.warn-bg;
-                                stroke: root.warn-border;
-                                text-color: root.warn-fg;
-                            }
-
-                            if root.show-entries : VerticalLayout {
-                                spacing: 6px;
-
-                                Text {
-                                    text: root.is-listing ? "Membaca daftar isi arsip..." : root.list-summary;
-                                    font-size: 11px;
-                                    font-weight: 600;
-                                    color: root.muted-fg;
-                                }
-
-                                if root.is-listing : HorizontalLayout {
-                                    alignment: start;
-                                    Spinner {
-                                        indeterminate: true;
-                                        width: 16px;
-                                        height: 16px;
-                                    }
-                                }
-
-                                if !root.is-listing && root.list-error != "" : Banner {
-                                    text: root.list-error;
-                                    fill: root.err-bg;
-                                    stroke: root.err-border;
-                                    text-color: root.err-fg;
-                                }
-
-                                if !root.is-listing && root.list-error == "" : Rectangle {
-                                    height: 170px;
-                                    border-color: root.card-border;
-                                    border-width: 1px;
-                                    border-radius: 6px;
-                                    background: Palette.background;
-                                    clip: true;
-
-                                    VerticalLayout {
-                                        spacing: 0px;
-
-                                        Rectangle {
-                                            height: 24px;
-                                            background: root.card-bg;
-
-                                            HorizontalLayout {
-                                                padding-left: 8px;
-                                                padding-right: 8px;
-                                                spacing: 8px;
-
-                                                Text {
-                                                    text: "Nama";
-                                                    font-size: 11px;
-                                                    font-weight: 600;
-                                                    color: root.muted-fg;
-                                                    vertical-alignment: center;
-                                                    horizontal-stretch: 1;
-                                                }
-
-                                                Text {
-                                                    text: "Ukuran";
-                                                    width: 74px;
-                                                    font-size: 11px;
-                                                    font-weight: 600;
-                                                    color: root.muted-fg;
-                                                    horizontal-alignment: right;
-                                                    vertical-alignment: center;
-                                                }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            height: 1px;
-                                            background: root.card-border;
-                                        }
-
-                                        ListView {
-                                            vertical-stretch: 1;
-
-                                            for row[idx] in root.entry-rows : Rectangle {
-                                                height: 22px;
-                                                background: Math.mod(idx, 2) == 0 ? transparent : (root.is-dark ? #202020 : #f7f7f7);
-
-                                                HorizontalLayout {
-                                                    padding-left: 8px;
-                                                    padding-right: 8px;
-                                                    spacing: 8px;
-
-                                                    Text {
-                                                        text: (row.is-dir ? "[DIR] " : "") + (row.encrypted ? "[ENC] " : "") + row.name;
-                                                        font-size: 11px;
-                                                        color: row.is-dir ? root.info-fg : Palette.foreground;
-                                                        overflow: elide;
-                                                        min-width: 0px;
-                                                        vertical-alignment: center;
-                                                        horizontal-stretch: 1;
-                                                    }
-
-                                                    Text {
-                                                        text: row.size;
-                                                        width: 74px;
-                                                        font-size: 11px;
-                                                        color: root.muted-fg;
-                                                        horizontal-alignment: right;
-                                                        vertical-alignment: center;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Progress & Result Card
-                if root.show-progress || root.result-kind != 0 : Rectangle {
-                    background: root.card-bg;
-                    border-color: root.card-border;
-                    border-width: 1px;
-                    border-radius: 8px;
-
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
-
-                        if root.show-progress : VerticalLayout {
-                            spacing: 6px;
-
-                            HorizontalLayout {
-                                spacing: 8px;
-
-                                Text {
-                                    text: root.progress-title;
-                                    font-size: 12px;
-                                    font-weight: 600;
-                                    color: Palette.foreground;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                    min-width: 0px;
-                                }
-
-                                Text {
-                                    text: root.elapsed-text;
-                                    font-size: 12px;
-                                    color: root.muted-fg;
+                                PillButton {
+                                    text: root.menu-installed ? "Menu Klasik: Aktif" : "Pasang Menu Klasik";
+                                    height: 28px;
+                                    enabled: !root.is-running;
+                                    clicked => { root.toggle-context-menu(); }
                                 }
                             }
 
-                            ProgressIndicator {
-                                progress: root.progress-fraction;
-                                indeterminate: root.progress-indeterminate;
-                                height: 6px;
+                            if root.menu-note != "" : NoticeStrip {
+                                text: root.menu-note;
+                                kind: root.menu-note-is-error ? 3 : 0;
                             }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-
-                                Text {
-                                    text: root.progress-current-file;
-                                    font-size: 11px;
-                                    color: root.muted-fg;
-                                    overflow: elide;
-                                    min-width: 0px;
-                                    horizontal-stretch: 1;
-                                }
-
-                                Text {
-                                    text: root.progress-count-text;
-                                    font-size: 11px;
-                                    color: root.muted-fg;
-                                }
-                            }
-
-                            if root.show-shrink-bar : VerticalLayout {
-                                spacing: 4px;
-                                padding-top: 2px;
-
-                                HorizontalLayout {
-                                    spacing: 8px;
-
-                                    Text {
-                                        text: "Sisa file arsip asli";
-                                        font-size: 11px;
-                                        color: root.muted-fg;
-                                    }
-
-                                    Text {
-                                        text: root.archive-shrink-text;
-                                        font-size: 11px;
-                                        color: root.muted-fg;
-                                        horizontal-alignment: right;
-                                        horizontal-stretch: 1;
-                                        overflow: elide;
-                                        min-width: 0px;
-                                    }
-                                }
-
-                                Rectangle {
-                                    height: 7px;
-                                    border-radius: 4px;
-                                    background: root.card-border;
-                                    clip: true;
-
-                                    Rectangle {
-                                        x: 0px;
-                                        y: 0px;
-                                        height: parent.height;
-                                        width: parent.width * Math.clamp(root.archive-remaining-fraction, 0.0, 1.0);
-                                        border-radius: 4px;
-                                        background: Palette.accent-background;
-
-                                        animate width { duration: 140ms; }
-                                    }
-                                }
-                            }
-                        }
-
-                        if root.result-kind != 0 : Banner {
-                            text: root.result-message;
-                            fill: root.result-kind == 1 ? root.ok-bg
-                                : root.result-kind == 2 ? root.warn-bg
-                                : root.err-bg;
-                            stroke: root.result-kind == 1 ? root.ok-border
-                                : root.result-kind == 2 ? root.warn-border
-                                : root.err-border;
-                            text-color: root.result-kind == 1 ? root.ok-fg
-                                : root.result-kind == 2 ? root.warn-fg
-                                : root.err-fg;
-                        }
-                    }
-                }
-
-                // Collapsible Advanced Settings (hidden by default so beginners aren't overwhelmed!)
-                Rectangle {
-                    background: root.card-bg;
-                    border-color: root.card-border;
-                    border-width: 1px;
-                    border-radius: 8px;
-
-                    VerticalLayout {
-                        padding-left: 12px;
-                        padding-right: 12px;
-                        padding-top: 8px;
-                        padding-bottom: 8px;
-                        spacing: 8px;
-
-                        HorizontalLayout {
-                            alignment: space-between;
-
-                            Text {
-                                text: "Pengaturan Lanjutan";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: Palette.foreground;
-                                vertical-alignment: center;
-                            }
-
-                            Button {
-                                text: root.show-advanced ? "Sembunyikan" : "Tampilkan";
-                                height: 28px;
-                                clicked => { root.show-advanced = !root.show-advanced; }
-                            }
-                        }
-
-                        if root.show-advanced : VerticalLayout {
-                            spacing: 8px;
-                            padding-top: 2px;
 
                             CheckBox {
-                                text: "Mode cepat (lebih ngebut, tapi rawan jika mati listrik)";
+                                text: "Tutup popup klik kanan otomatis saat selesai";
+                                checked <=> root.opt-auto-close;
+                                enabled: !root.is-running;
+                                toggled => { root.options-changed(); }
+                            }
+
+                            CheckBox {
+                                text: "Mode cepat (lebih ngebut, rawan jika mati listrik)";
                                 checked <=> root.opt-fast;
                                 enabled: !root.is-running;
                                 toggled => { root.options-changed(); }
                             }
 
                             CheckBox {
-                                text: "Periksa keutuhan file sebelum menghapus arsip";
+                                text: "Cek keutuhan file sebelum hapus arsip";
                                 checked <=> root.opt-verify;
                                 enabled: !root.is-running;
                                 toggled => { root.options-changed(); }
@@ -1254,8 +822,7 @@ export component MainWindow inherits Window {
                             }
 
                             HorizontalLayout {
-                                spacing: 12px;
-                                padding-top: 2px;
+                                spacing: 10px;
 
                                 VerticalLayout {
                                     spacing: 4px;
@@ -1264,13 +831,13 @@ export component MainWindow inherits Window {
                                     Text {
                                         text: "Jika file sudah ada";
                                         font-size: 11px;
-                                        color: root.muted-fg;
+                                        color: #8f9298;
                                     }
 
                                     ComboBox {
-                                        model: ["Tolak (paling aman)", "Timpa otomatis", "Lewati file"];
+                                        model: ["Tolak (aman)", "Timpa", "Lewati"];
                                         current-index <=> root.opt-overwrite-index;
-                                        height: 34px;
+                                        height: 32px;
                                         enabled: !root.is-running;
                                         selected => { root.options-changed(); }
                                     }
@@ -1283,13 +850,13 @@ export component MainWindow inherits Window {
                                     Text {
                                         text: "Kecepatan vs ruang disk";
                                         font-size: 11px;
-                                        color: root.muted-fg;
+                                        color: #8f9298;
                                     }
 
                                     ComboBox {
                                         model: ["Seimbang (otomatis)", "Hemat disk maksimal"];
                                         current-index <=> root.opt-threads-index;
-                                        height: 34px;
+                                        height: 32px;
                                         enabled: !root.is-running;
                                         selected => { root.options-changed(); }
                                     }
@@ -1297,49 +864,422 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
+
+                    // Empty State (ultra-clean, matches dark matte aesthetic)
+                    if root.archive-path == "" : Rectangle {
+                        border-radius: 18px;
+                        background: #232528aa;
+                        border-width: 1px;
+                        border-color: #3f4247;
+                        height: 230px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 12px;
+                            padding: 24px;
+
+                            Text {
+                                text: "Tarik file arsip ke sini";
+                                font-size: 20px;
+                                font-weight: 600;
+                                color: #f4f5f7;
+                                horizontal-alignment: center;
+                            }
+
+                            Text {
+                                text: "ZIP, 7z, RAR, TAR — hapus arsip asli bertahap tanpa makan ruang dobel";
+                                font-size: 12px;
+                                color: #8c8f96;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                padding-top: 6px;
+
+                                PillButton {
+                                    text: "Pilih File Arsip →";
+                                    primary: true;
+                                    height: 36px;
+                                    min-width: 168px;
+                                    enabled: !root.is-running && !root.dialog-open;
+                                    clicked => { root.pick-archive(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Selected File Header & Destination
+                    if root.archive-path != "" : VerticalLayout {
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: space-between;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+
+                                Text {
+                                    text: root.archive-name != "" ? root.archive-name : root.archive-path;
+                                    font-size: 16px;
+                                    font-weight: 600;
+                                    color: #f4f5f7;
+                                    overflow: elide;
+                                    min-width: 0px;
+                                    vertical-alignment: center;
+                                }
+
+                                if root.report-format != "" : StatusChip {
+                                    text: root.report-format + (root.report-archive-size != "" ? " • " + root.report-archive-size : "");
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+
+                                PillButton {
+                                    text: "Ganti";
+                                    height: 28px;
+                                    min-width: 62px;
+                                    enabled: !root.is-running && !root.dialog-open;
+                                    clicked => { root.pick-archive(); }
+                                }
+
+                                WinCtrlBtn {
+                                    symbol: "×";
+                                    clicked => { root.clear-archive(); }
+                                }
+                            }
+                        }
+
+                        // Compact Destination Bar
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            LineEdit {
+                                text <=> root.output-dir;
+                                placeholder-text: "Folder tujuan…";
+                                height: 32px;
+                                enabled: !root.is-running && !root.has-pending-journal;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                accepted => { root.recheck(); }
+                            }
+
+                            PillButton {
+                                text: "Di sini";
+                                height: 32px;
+                                min-width: 66px;
+                                enabled: !root.is-running && !root.has-pending-journal;
+                                clicked => { root.set-output-here(); }
+                            }
+
+                            PillButton {
+                                text: "Folder baru";
+                                height: 32px;
+                                min-width: 90px;
+                                enabled: !root.is-running && !root.has-pending-journal;
+                                clicked => { root.set-output-to-folder(); }
+                            }
+
+                            PillButton {
+                                text: "Ubah…";
+                                height: 32px;
+                                min-width: 68px;
+                                enabled: !root.is-running && !root.dialog-open && !root.has-pending-journal;
+                                clicked => { root.pick-output-dir(); }
+                            }
+                        }
+
+                        // Action chips row
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            PillButton {
+                                text: root.show-entries ? "Tutup Isi" : "Lihat Isi";
+                                height: 28px;
+                                enabled: root.has-report && !root.has-pending-journal && !root.is-running;
+                                clicked => { root.toggle-entries(); }
+                            }
+
+                            PillButton {
+                                text: root.show-password-row ? "Sembunyikan Sandi" : "Sandi…";
+                                height: 28px;
+                                enabled: !root.is-running;
+                                clicked => { root.toggle-password-row(); }
+                            }
+                        }
+
+                        if root.show-password-row : HorizontalLayout {
+                            spacing: 8px;
+
+                            LineEdit {
+                                text <=> root.password;
+                                placeholder-text: "Masukkan sandi arsip…";
+                                input-type: InputType.password;
+                                height: 32px;
+                                enabled: !root.is-running;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                accepted => { root.recheck(); }
+                            }
+
+                            PillButton {
+                                text: "Cek";
+                                height: 32px;
+                                min-width: 62px;
+                                enabled: !root.is-running && !root.is-checking;
+                                clicked => { root.recheck(); }
+                            }
+                        }
+                    }
+
+                    // Inspection Summary (clean typographic readout — zero card clutter!)
+                    if root.is-checking : GlowProgressBar {
+                        progress: 0.2;
+                        right-label: "Memeriksa arsip…";
+                    }
+
+                    if !root.is-checking && root.check-error != "" : NoticeStrip {
+                        text: root.check-error;
+                        kind: 3;
+                    }
+
+                    if !root.is-checking && root.has-report && !root.show-progress : VerticalLayout {
+                        spacing: 10px;
+
+                        if root.has-pending-journal : NoticeStrip {
+                            text: root.pending-summary;
+                            kind: 0;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+
+                            StatusChip {
+                                text: root.report-entries;
+                            }
+
+                            StatusChip {
+                                text: "Ekstra " + root.report-extra-needed + " (biasa " + root.report-normal-needed + ")";
+                            }
+
+                            StatusChip {
+                                text: root.report-fits-state == 1 ? "Disk cukup (" + root.report-free-space + ")"
+                                    : (root.report-fits-state == 2 ? "Disk tidak cukup" : "Tersedia " + root.report-free-space);
+                                text-color: root.report-fits-state == 1 ? #9ef5c8
+                                    : (root.report-fits-state == 2 ? #ffaaaa : #a6a9ae);
+                                chip-border: root.report-fits-state == 1 ? #2f7d58
+                                    : (root.report-fits-state == 2 ? #913636 : #484b50);
+                            }
+                        }
+
+                        if root.report-solid-info != "" : NoticeStrip {
+                            text: root.report-solid-info;
+                            kind: 0;
+                        }
+
+                        if root.report-warnings != "" : NoticeStrip {
+                            text: root.report-warnings;
+                            kind: 2;
+                        }
+                    }
+
+                    // Searchable Archive Contents Preview
+                    if root.show-entries : Rectangle {
+                        border-radius: 12px;
+                        background: #1a1b1d;
+                        border-width: 1px;
+                        border-color: #34363b;
+                        height: 175px;
+                        clip: true;
+
+                        VerticalLayout {
+                            spacing: 0px;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 6px;
+                                padding-bottom: 6px;
+                                spacing: 8px;
+
+                                Text {
+                                    text: root.is-listing ? "Membaca isi…" : root.list-summary;
+                                    font-size: 11px;
+                                    color: #9a9da3;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+
+                                LineEdit {
+                                    text <=> root.list-filter;
+                                    placeholder-text: "Cari file…";
+                                    height: 26px;
+                                    width: 160px;
+                                    edited => { root.filter-entries(); }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: #2c2e33;
+                            }
+
+                            if !root.is-listing && root.list-error != "" : NoticeStrip {
+                                text: root.list-error;
+                                kind: 3;
+                            }
+
+                            if !root.is-listing && root.list-error == "" : ListView {
+                                vertical-stretch: 1;
+
+                                for row[idx] in root.entry-rows : Rectangle {
+                                    height: 22px;
+                                    background: Math.mod(idx, 2) == 0 ? transparent : #212327;
+
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            text: (row.is-dir ? "[D] " : "") + (row.encrypted ? "[*] " : "") + row.name;
+                                            font-size: 11px;
+                                            color: row.is-dir ? #8fe9c8 : #dfe2e6;
+                                            overflow: elide;
+                                            min-width: 0px;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                        }
+
+                                        Text {
+                                            text: row.size;
+                                            width: 72px;
+                                            font-size: 11px;
+                                            color: #8c8f96;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Hero Progress Section (matches user's exact reference!)
+                    if root.show-progress : VerticalLayout {
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 2px;
+                            alignment: start;
+
+                            Text {
+                                text: root.percent-num;
+                                font-size: 46px;
+                                font-weight: 600;
+                                color: #f5f6f8;
+                                vertical-alignment: bottom;
+                            }
+
+                            Text {
+                                text: "%";
+                                font-size: 40px;
+                                font-weight: 400;
+                                color: #777a80;
+                                vertical-alignment: bottom;
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            VerticalLayout {
+                                alignment: end;
+                                spacing: 2px;
+                                padding-bottom: 6px;
+
+                                Text {
+                                    text: root.progress-speed-text;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: #e2e5ea;
+                                    horizontal-alignment: right;
+                                }
+
+                                Text {
+                                    text: root.archive-shrink-text;
+                                    font-size: 11px;
+                                    color: #8f9298;
+                                    horizontal-alignment: right;
+                                }
+                            }
+                        }
+
+                        GlowProgressBar {
+                            progress: root.progress-fraction;
+                            completed: root.result-kind == 1;
+                            show-error: root.result-kind == 3;
+                            right-label: root.eta-label;
+                        }
+
+                        if root.progress-current-file != "" : Text {
+                            text: root.progress-current-file;
+                            font-size: 11px;
+                            color: #8c8f96;
+                            overflow: elide;
+                            min-width: 0px;
+                        }
+                    }
+
+                    if root.result-kind != 0 : NoticeStrip {
+                        text: root.result-message;
+                        kind: root.result-kind;
+                    }
                 }
             }
-        }
 
-        Rectangle {
-            height: 1px;
-            background: root.card-border;
-        }
-
-        // Clean Footer
-        Rectangle {
-            background: root.card-bg;
+            // Sleek Bottom Action Bar
+            Rectangle {
+                height: 1px;
+                background: #2c2e33;
+            }
 
             HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 10px;
-                padding-bottom: 10px;
-                spacing: 12px;
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-top: 12px;
+                padding-bottom: 14px;
+                spacing: 10px;
 
                 Text {
-                    text: "File arsip asli akan dihapus otomatis setelah selesai ekstrak.";
+                    text: "Arsip asli dihapus permanen setelah selesai ekstrak.";
                     font-size: 11px;
-                    color: root.muted-fg;
-                    wrap: word-wrap;
+                    color: #81848b;
                     vertical-alignment: center;
+                    overflow: elide;
                     min-width: 0px;
                     horizontal-stretch: 1;
                 }
 
-                if root.can-open-folder && !root.is-running : Button {
-                    text: "Buka Folder";
-                    height: 36px;
+                if root.can-open-folder && !root.is-running : PillButton {
+                    text: "Buka Folder →";
+                    height: 34px;
                     clicked => { root.open-output-folder(); }
                 }
 
-                Button {
+                PillButton {
                     text: root.is-running
-                        ? (root.is-cancelling ? "Membatalkan..." : "Batal Aman")
-                        : (root.has-pending-journal ? "Lanjutkan" : "Ekstrak Sekarang");
+                        ? (root.is-cancelling ? "Menyimpan…" : "Batal Aman")
+                        : (root.has-pending-journal ? "Lanjutkan →" : "Ekstrak Sekarang →");
                     primary: !root.is-running;
-                    height: 36px;
-                    min-width: 136px;
+                    height: 34px;
+                    min-width: 142px;
                     enabled: root.is-running ? !root.is-cancelling : root.can-extract;
                     clicked => { root.extract-or-cancel(); }
                 }
@@ -1350,38 +1290,17 @@ export component MainWindow inherits Window {
     if root.is-drag-hover && !root.is-running : Rectangle {
         width: 100%;
         height: 100%;
-        background: root.is-dark ? #101c2ccc : #e8f2fdcc;
-        border-color: Palette.accent-background;
+        background: #14171acc;
         border-width: 2px;
+        border-color: #72fce2;
 
-        Rectangle {
-            width: 320px;
-            height: 80px;
-            border-radius: 10px;
-            background: root.card-bg;
-            border-color: Palette.accent-background;
-            border-width: 2px;
-
-            VerticalLayout {
-                alignment: center;
-                spacing: 4px;
-                padding: 12px;
-
-                Text {
-                    text: "Lepaskan file arsip di sini";
-                    font-size: 15px;
-                    font-weight: 700;
-                    color: Palette.foreground;
-                    horizontal-alignment: center;
-                }
-
-                Text {
-                    text: "ZIP, 7z, RAR, atau TAR";
-                    font-size: 11px;
-                    color: root.muted-fg;
-                    horizontal-alignment: center;
-                }
-            }
+        Text {
+            text: "Lepaskan file arsip di sini";
+            font-size: 18px;
+            font-weight: 600;
+            color: #c6ff5e;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 }

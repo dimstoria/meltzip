@@ -72,11 +72,9 @@ Measured on a **538.62 MiB** ZIP archive (31 media files, NTFS SSD, Windows 11, 
 ## Features
 
 ### Desktop GUI (`meltzip-gui.exe`)
-- **Native Windows Fluent UI** — automatically follows system Light and Dark themes.
-- **Drag-and-drop** — drop archives directly onto the window from File Explorer.
-- **Archive preview (*Lihat Isi*)** — inspect entries, sizes, compression methods, and encryption flags inside a virtualized `ListView` before extracting.
-- **Compact right-click extract popup** — choosing *Ekstrak di sini…* or *Ekstrak ke folder…* opens a compact WinRAR-style progress popup (with an *Opsi lengkap…* button to expand the full window if needed).
-- **Beginner-friendly layout** — clean empty-state drop zone, properly sized Fluent controls, plain-language labels, and collapsible *Pengaturan Lanjutan*.
+- **Native Windows 11 frameless card UI** — matte charcoal surface with hardware rounded corners (`DWMWCP_ROUND`), animated starburst progress indicator, luminous lime-to-mint progress bar, live throughput (`MiB/s`), and ETA countdown.
+- **Compact right-click extract popup** — choosing *Ekstrak di sini…* or *Ekstrak ke folder…* opens a compact draggable card with optional auto-close on completion (and an *Opsi →* button to expand the full window if needed).
+- **Searchable archive preview (*Lihat Isi*)** — inspect and filter entries by name inside a virtualized `ListView` before extracting.
 - **Live byte-level progress** — smooth per-byte progress bar with live throughput (`MiB/s`) plus a shrinking-archive visual gauge.
 - **Pre-flight inspection** — estimates peak extra disk usage, summarizes 7z solid LZMA2 restart points, detects pending `.meltzip-journal` sessions, and prompts for passwords automatically.
 - **Persistent preferences** — saves your options to `%APPDATA%\DmsLabs\MeltZip\settings.json`.
@@ -92,7 +90,7 @@ Measured on a **538.62 MiB** ZIP archive (31 media files, NTFS SSD, Windows 11, 
 
 ## Installation
 
-1. Download **`meltzip-setup-0.2.2.exe`** from the [latest release](https://github.com/dimstoria/meltzip/releases/latest).
+1. Download **`meltzip-setup-0.3.0.exe`** from the [latest release](https://github.com/dimstoria/meltzip/releases/latest).
 2. Run the installer (**no Administrator privileges required**). It installs `meltzip-gui.exe`, `meltzip.exe`, and `meltzip_shell.dll` to `%LocalAppData%\Programs\MeltZip` and creates a Start Menu shortcut.
 3. Uninstall anytime from **Windows Settings → Apps** — registry keys and any registered Windows 11 shell package are removed automatically.
 
