@@ -121,6 +121,11 @@ cargo build --release -p meltzip-cli -p meltzip-gui -p meltzip-shell
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\meltzip.iss
 ```
 
+## Privacy, Security & Code Signing
+- **Privacy**: MeltZip runs 100% offline with zero telemetry, analytics, or network requests. GUI preferences are saved locally in `%APPDATA%\DmsLabs\MeltZip\settings.json`.
+- **Security**: See [SECURITY.md](SECURITY.md) for vulnerability reporting and safety guarantees.
+- **Code Signing Policy**: See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for build provenance, team roles, and signing status.
+
 ## License
 Workspace source code (`meltzip-core`, `meltzip-cli`, `meltzip-gui`, `meltzip-shell`) is licensed under the [MIT License](LICENSE) (Copyright © 2026 DmsLabs).
 
