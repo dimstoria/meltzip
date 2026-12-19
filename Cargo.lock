@@ -2723,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "meltzip-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "indicatif",
@@ -2734,7 +2734,7 @@ dependencies = [
 
 [[package]]
 name = "meltzip-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "bzip2",
@@ -2755,7 +2755,7 @@ dependencies = [
 
 [[package]]
 name = "meltzip-gui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "meltzip-core",
  "raw-window-handle",
@@ -2769,7 +2769,7 @@ dependencies = [
 
 [[package]]
 name = "meltzip-shell"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "windows",
  "windows-core",

@@ -14,92 +14,57 @@ export struct ArchiveEntryRow {
     encrypted: bool,
 }
 
-// Crisp animated 8-ray radial mark matching the sleek matte card aesthetic
-component StarburstIcon inherits Rectangle {
-    in property <bool> spinning: false;
+// Subtle spinner mark shown strictly while checking/extracting
+component BusyMark inherits Rectangle {
     in property <angle> spin-angle: 0deg;
-    width: 24px;
-    height: 24px;
+    width: 14px;
+    height: 14px;
 
     Image {
-        width: 22px;
-        height: 22px;
-        x: 1px;
-        y: 1px;
+        width: 14px;
+        height: 14px;
         source: @image-url("starburst.svg");
         transform-rotation: root.spin-angle;
-        opacity: root.spinning ? 1.0 : 0.85;
+        opacity: 0.85;
     }
 }
 
-// Outlined subtle pill chip (matches "Onboarding prototype" chip)
-component StatusChip inherits Rectangle {
-    in property <string> text;
-    in property <color> text-color: #a6a9ae;
-    in property <color> chip-border: #484b50;
-    in property <color> chip-bg: #26282b88;
-
-    height: 24px;
-    border-radius: 12px;
-    background: root.chip-bg;
-    border-width: 1px;
-    border-color: root.chip-border;
-
-    HorizontalLayout {
-        padding-left: 11px;
-        padding-right: 11px;
-
-        Text {
-            text: root.text;
-            font-size: 11px;
-            font-weight: 500;
-            color: root.text-color;
-            vertical-alignment: center;
-            overflow: elide;
-            min-width: 0px;
-        }
-    }
-}
-
-// Sleek glossy dark pill button (matches "More details →" button)
-component PillButton inherits Rectangle {
+// Clean, restrained action button (brand cobalt primary, flat neutral secondary)
+component ActionButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary: false;
     in property <bool> enabled: true;
     callback clicked();
 
     height: 32px;
-    min-width: 78px;
-    border-radius: 16px;
-    opacity: root.enabled ? 1.0 : 0.42;
+    min-width: 72px;
+    border-radius: 7px;
+    opacity: root.enabled ? 1.0 : 0.4;
     background: root.primary
-        ? (ta.pressed ? @linear-gradient(90deg, #aee84f 0%, #5ce3c9 100%)
-            : ta.has-hover ? @linear-gradient(90deg, #d4ff7a 0%, #86ffea 100%)
-            : @linear-gradient(90deg, #c6ff5e 0%, #72fce2 100%))
-        : (ta.pressed ? #141618
-            : ta.has-hover ? @linear-gradient(180deg, #3c4047 0%, #1d2024 100%)
-            : @linear-gradient(180deg, #2d3036 0%, #17191c 100%));
+        ? (ta.pressed ? #145db0
+            : ta.has-hover ? #298df5
+            : #1c7be0)
+        : (ta.pressed ? #1d1f23
+            : ta.has-hover ? #2f333a
+            : #26292e);
     border-width: 1px;
     border-color: root.primary
-        ? #e1ffaa66
-        : (ta.has-hover ? #787f89 : #565b63);
-    drop-shadow-blur: root.primary && root.enabled ? 14px : 6px;
-    drop-shadow-color: root.primary && root.enabled ? #72fce244 : #00000055;
-    drop-shadow-offset-y: 2px;
+        ? (ta.has-hover ? #5aa8fa : #3591f2)
+        : (ta.has-hover ? #4a4f59 : #383c43);
 
-    animate background { duration: 120ms; }
-    animate border-color { duration: 120ms; }
+    animate background { duration: 110ms; }
+    animate border-color { duration: 110ms; }
 
     HorizontalLayout {
-        padding-left: 15px;
-        padding-right: 15px;
+        padding-left: 14px;
+        padding-right: 14px;
         alignment: center;
 
         Text {
             text: root.text;
             font-size: 12px;
-            font-weight: root.primary ? 700 : 500;
-            color: root.primary ? #111315 : #f2f3f5;
+            font-weight: root.primary ? 600 : 500;
+            color: root.primary ? #ffffff : #e8eaed;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -112,24 +77,24 @@ component PillButton inherits Rectangle {
     }
 }
 
-// Tiny circular/square frameless window control button (– / ×)
+// Clean frameless window control button (– / ×)
 component WinCtrlBtn inherits Rectangle {
     in property <string> symbol;
     in property <bool> danger: false;
     callback clicked();
 
-    width: 26px;
+    width: 28px;
     height: 26px;
-    border-radius: 13px;
-    background: ta.pressed ? (root.danger ? #6e2626 : #3c3f44)
-        : ta.has-hover ? (root.danger ? #8c2f2f : #34363b)
+    border-radius: 6px;
+    background: ta.pressed ? (root.danger ? #752828 : #34383f)
+        : ta.has-hover ? (root.danger ? #963232 : #2c2f36)
         : transparent;
 
     Text {
         text: root.symbol;
-        font-size: 13px;
-        font-weight: 500;
-        color: ta.has-hover ? #ffffff : #9a9da3;
+        font-size: 14px;
+        font-weight: 400;
+        color: ta.has-hover ? #ffffff : #8d929b;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -140,48 +105,47 @@ component WinCtrlBtn inherits Rectangle {
     }
 }
 
-// Luminous lime-to-mint glowing pill progress bar (hero centerpiece!)
-component GlowProgressBar inherits Rectangle {
+// MeltZip brand blue progress bar (restrained glow, white ETA label readable on both track & fill)
+component BrandProgressBar inherits Rectangle {
     in property <float> progress: 0.0;
     in property <string> right-label: "";
     in property <bool> show-error: false;
     in property <bool> completed: false;
 
-    height: 36px;
-    border-radius: 18px;
-    background: #484b50aa;
-    clip: false;
-
     private property <float> clamped: Math.clamp(root.progress, 0.0, 1.0);
 
-    // Active filled pill with soft luminous glow
+    height: 30px;
+    border-radius: 8px;
+    background: #2b2e34;
+    border-width: 1px;
+    border-color: #383c44;
+    clip: true;
+
     Rectangle {
         x: 0px;
         y: 0px;
         height: parent.height;
-        width: root.clamped <= 0.001 ? 0px : Math.max(parent.height, parent.width * root.clamped);
-        border-radius: 18px;
+        width: root.clamped <= 0.001 ? 0px : Math.max(8px, parent.width * root.clamped);
+        border-radius: 7px;
         visible: root.clamped > 0.001;
         background: root.show-error
-            ? @linear-gradient(90deg, #ff7a7a 0%, #ef4444 100%)
-            : @linear-gradient(90deg, #c6ff5e 0%, #92ffab 48%, #6ffce3 100%);
-        drop-shadow-blur: root.show-error ? 12px : 18px;
-        drop-shadow-color: root.show-error ? #ef444455 : (root.completed ? #6ffce366 : #76fbd655);
-        drop-shadow-offset-y: 1px;
+            ? #d94444
+            : root.completed
+                ? @linear-gradient(90deg, #1769d1 0%, #2b92f7 100%)
+                : @linear-gradient(90deg, #125bc2 0%, #1f82eb 58%, #4da9ff 100%);
 
         animate width { duration: 150ms; easing: ease-out; }
     }
 
-    // Right-side label (ETA / status inside the track, like "Due July 28")
     if root.right-label != "" : Text {
-        x: 16px;
+        x: 12px;
         y: 0px;
-        width: parent.width - 32px;
+        width: parent.width - 24px;
         height: parent.height;
         text: root.right-label;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
-        color: root.progress > 0.80 ? #121517 : #e2e5e9;
+        color: #f0f2f5;
         horizontal-alignment: right;
         vertical-alignment: center;
     }
@@ -192,30 +156,30 @@ component NoticeStrip inherits Rectangle {
     // 0 = info, 1 = ok, 2 = warn, 3 = error
     in property <int> kind: 0;
 
-    border-radius: 10px;
-    background: root.kind == 1 ? #163327cc
-        : root.kind == 2 ? #382b12cc
-        : root.kind == 3 ? #3c1919cc
-        : #1c2c3dcc;
+    border-radius: 7px;
+    background: root.kind == 1 ? #16293d
+        : root.kind == 2 ? #2e2614
+        : root.kind == 3 ? #321b1b
+        : #1b2633;
     border-width: 1px;
-    border-color: root.kind == 1 ? #2d7a58
-        : root.kind == 2 ? #8a6421
-        : root.kind == 3 ? #913636
-        : #365f8a;
+    border-color: root.kind == 1 ? #28568a
+        : root.kind == 2 ? #6b5320
+        : root.kind == 3 ? #6e3030
+        : #2d4c6e;
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: 11px;
+        padding-right: 11px;
         padding-top: 7px;
         padding-bottom: 7px;
 
         Text {
             text: root.text;
             font-size: 12px;
-            color: root.kind == 1 ? #9ef5c8
-                : root.kind == 2 ? #fbd481
-                : root.kind == 3 ? #ffaaaa
-                : #a6d1ff;
+            color: root.kind == 1 ? #a8d4ff
+                : root.kind == 2 ? #f2cf83
+                : root.kind == 3 ? #f5a6a6
+                : #b2d3f5;
             wrap: word-wrap;
             min-width: 0px;
             horizontal-stretch: 1;
@@ -224,17 +188,17 @@ component NoticeStrip inherits Rectangle {
 }
 
 // ============================================================================
-// Compact Frameless Glowing-Bar Popup (for right-click "Ekstrak di sini" / "Ekstrak ke folder")
+// Compact Frameless Right-Click Popup (Brand Blue, Clean Alignment)
 // ============================================================================
 export component ExtractPopup inherits Window {
     title: "MeltZip";
     icon: @image-url("icon.png");
     no-frame: true;
     preferred-width: 440px;
-    preferred-height: 248px;
+    preferred-height: 224px;
     min-width: 420px;
     max-width: 540px;
-    background: #1c1d1f;
+    background: #1a1c20;
 
     // 0 = checking, 1 = confirm/ready, 2 = extracting, 3 = done/error
     in-out property <int> phase: 0;
@@ -252,7 +216,7 @@ export component ExtractPopup inherits Window {
     in-out property <bool> is-cancelling: false;
     in-out property <bool> can-open-folder: false;
 
-    // Hero progress
+    // Progress
     in-out property <string> progress-title: "Mengekstrak";
     in-out property <string> percent-num: "0";
     in-out property <string> eta-label: "";
@@ -277,15 +241,14 @@ export component ExtractPopup inherits Window {
     callback recheck-password();
     callback toggle-auto-close();
 
-    // Matte charcoal surface with subtle top rim sheen
     Rectangle {
         width: 100%;
         height: 100%;
-        background: @linear-gradient(180deg, #323336 0%, #242527 32%, #1c1d1f 75%, #161718 100%);
+        background: #1a1c20;
         border-width: 1px;
-        border-color: @linear-gradient(180deg, #54565c 0%, #2f3033 50%, #222326 100%);
+        border-color: #2f333a;
 
-        // Background drag surface (sits behind interactive buttons/inputs)
+        // Drag window anywhere on background
         TouchArea {
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
@@ -295,98 +258,158 @@ export component ExtractPopup inherits Window {
         }
 
         VerticalLayout {
-            padding-left: 22px;
-            padding-right: 22px;
-            padding-top: 18px;
-            padding-bottom: 18px;
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-top: 14px;
+            padding-bottom: 16px;
             spacing: 12px;
             alignment: space-between;
 
-            // Top Row: starburst mark + window controls
+            // Single aligned Header Row: logo + title/filename + window controls
             HorizontalLayout {
+                spacing: 12px;
                 alignment: space-between;
 
-                StarburstIcon {
-                    spinning: root.phase == 0 || root.phase == 2;
-                    spin-angle: root.spin-angle;
+                HorizontalLayout {
+                    spacing: 10px;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    alignment: start;
+
+                    Image {
+                        source: @image-url("icon.png");
+                        width: 30px;
+                        height: 30px;
+                        image-fit: contain;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    VerticalLayout {
+                        spacing: 1px;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        alignment: center;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+
+                            Text {
+                                text: root.phase == 0 ? "Memeriksa arsip"
+                                    : root.phase == 1 ? (root.has-pending-journal ? "Lanjutkan ekstraksi" : root.mode-title)
+                                    : root.phase == 2 ? root.progress-title
+                                    : (root.result-kind == 1 ? "Ekstraksi selesai" : (root.result-kind == 2 ? "Dihentikan" : "Gagal"));
+                                font-size: 14px;
+                                font-weight: 600;
+                                color: #f2f4f7;
+                                vertical-alignment: center;
+                            }
+
+                            if root.phase == 0 || root.phase == 2 : BusyMark {
+                                spin-angle: root.spin-angle;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+
+                        Text {
+                            text: root.archive-name != "" ? root.archive-name : "MeltZip";
+                            font-size: 11px;
+                            color: #8c919b;
+                            overflow: elide;
+                            min-width: 0px;
+                        }
+                    }
                 }
 
                 HorizontalLayout {
-                    spacing: 4px;
+                    spacing: 2px;
                     alignment: end;
 
                     WinCtrlBtn {
                         symbol: "–";
+                        y: 0px;
                         clicked => { root.minimize-window(); }
                     }
 
                     WinCtrlBtn {
                         symbol: "×";
                         danger: true;
+                        y: 0px;
                         clicked => { root.cancel-or-close(); }
                     }
                 }
             }
 
-            // Title + subtle outlined filename chip
-            HorizontalLayout {
-                spacing: 10px;
-                alignment: start;
-
-                Text {
-                    text: root.phase == 0 ? "Memeriksa"
-                        : root.phase == 1 ? (root.has-pending-journal ? "Lanjutkan" : root.mode-title)
-                        : root.phase == 2 ? root.progress-title
-                        : (root.result-kind == 1 ? "Selesai" : (root.result-kind == 2 ? "Dihentikan" : "Gagal"));
-                    font-size: 18px;
-                    font-weight: 600;
-                    color: #f4f5f7;
-                    vertical-alignment: center;
-                }
-
-                StatusChip {
-                    text: root.archive-name != "" ? root.archive-name : "MeltZip";
-                    max-width: 210px;
-                }
+            // Hairline divider
+            Rectangle {
+                height: 1px;
+                background: #272a30;
             }
 
             // PHASE 0: Checking
             if root.phase == 0 : VerticalLayout {
-                spacing: 10px;
-                padding-top: 8px;
-                padding-bottom: 8px;
+                spacing: 8px;
 
                 Text {
-                    text: "Membaca struktur arsip & sisa ruang disk…";
-                    font-size: 13px;
-                    color: #9da0a6;
+                    text: "Membaca struktur arsip dan ruang kosong…";
+                    font-size: 12px;
+                    color: #9ba0a9;
                 }
 
-                GlowProgressBar {
-                    progress: 0.18;
+                BrandProgressBar {
+                    progress: 0.2;
                     right-label: "Memeriksa…";
                 }
             }
 
-            // PHASE 1: Confirm / Ready (clean, compact, 1-click)
+            // PHASE 1: Confirm / Ready
             if root.phase == 1 : VerticalLayout {
                 spacing: 8px;
 
-                Text {
-                    text: "→ " + root.target-display;
-                    font-size: 12px;
-                    color: #d0d3d8;
-                    overflow: elide;
-                    min-width: 0px;
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Text {
+                        text: "Tujuan";
+                        width: 48px;
+                        font-size: 12px;
+                        color: #8c919b;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: root.target-display;
+                        font-size: 12px;
+                        font-weight: 500;
+                        color: #e6e8ec;
+                        overflow: elide;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
                 }
 
-                Text {
-                    text: (root.archive-meta != "" ? root.archive-meta + "  •  " : "")
-                        + "Arsip asli dihapus setelah selesai";
-                    font-size: 11px;
-                    color: #8a8d94;
-                    overflow: elide;
-                    min-width: 0px;
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Text {
+                        text: "Info";
+                        width: 48px;
+                        font-size: 12px;
+                        color: #8c919b;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: (root.archive-meta != "" ? root.archive-meta + "  •  " : "")
+                            + "Arsip asli dihapus setelah selesai";
+                        font-size: 11px;
+                        color: #a4a9b2;
+                        overflow: elide;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
                 }
 
                 if root.status-note != "" : NoticeStrip {
@@ -407,7 +430,7 @@ export component ExtractPopup inherits Window {
                         accepted => { root.recheck-password(); }
                     }
 
-                    PillButton {
+                    ActionButton {
                         text: "Cek";
                         height: 32px;
                         min-width: 60px;
@@ -416,70 +439,76 @@ export component ExtractPopup inherits Window {
                 }
             }
 
-            // PHASE 2: Hero Progress ("65%" + glowing lime-mint pill bar + ETA inside track!)
+            // PHASE 2: Progress (aligned big % + right speed/remaining + brand blue bar)
             if root.phase == 2 : VerticalLayout {
-                spacing: 10px;
+                spacing: 8px;
 
                 HorizontalLayout {
-                    spacing: 2px;
-                    alignment: start;
+                    spacing: 8px;
+                    alignment: space-between;
 
-                    Text {
-                        text: root.percent-num;
-                        font-size: 42px;
-                        font-weight: 600;
-                        color: #f5f6f8;
-                        vertical-alignment: bottom;
+                    HorizontalLayout {
+                        spacing: 1px;
+                        alignment: start;
+
+                        Text {
+                            text: root.percent-num;
+                            font-size: 36px;
+                            font-weight: 600;
+                            color: #f4f6f9;
+                            vertical-alignment: bottom;
+                        }
+
+                        VerticalLayout {
+                            padding-bottom: 3px;
+                            alignment: end;
+                            Text {
+                                text: "%";
+                                font-size: 28px;
+                                font-weight: 400;
+                                color: #6f7580;
+                            }
+                        }
                     }
-
-                    Text {
-                        text: "%";
-                        font-size: 38px;
-                        font-weight: 400;
-                        color: #777a80;
-                        vertical-alignment: bottom;
-                    }
-
-                    Rectangle { horizontal-stretch: 1; }
 
                     VerticalLayout {
                         alignment: end;
-                        spacing: 1px;
-                        padding-bottom: 6px;
+                        spacing: 2px;
+                        padding-bottom: 4px;
 
                         Text {
                             text: root.progress-speed-text;
                             font-size: 12px;
                             font-weight: 600;
-                            color: #d6dae0;
+                            color: #dce0e6;
                             horizontal-alignment: right;
                         }
 
                         Text {
                             text: root.archive-shrink-text;
                             font-size: 11px;
-                            color: #8a8d94;
+                            color: #8c919b;
                             horizontal-alignment: right;
                         }
                     }
                 }
 
-                GlowProgressBar {
+                BrandProgressBar {
                     progress: root.progress-fraction;
                     right-label: root.eta-label;
                 }
             }
 
-            // PHASE 3: Done / Error (same sleek hero visual!)
+            // PHASE 3: Done / Error
             if root.phase == 3 : VerticalLayout {
-                spacing: 10px;
+                spacing: 8px;
 
-                GlowProgressBar {
+                BrandProgressBar {
                     progress: root.result-kind == 1 ? 1.0 : root.progress-fraction;
                     completed: root.result-kind == 1;
                     show-error: root.result-kind == 3;
                     right-label: root.result-kind == 1
-                        ? (root.elapsed-text != "" ? "Selesai • " + root.elapsed-text : "Selesai")
+                        ? (root.elapsed-text != "" ? "100%  •  " + root.elapsed-text : "100%")
                         : (root.result-kind == 2 ? "Tersimpan" : "Gagal");
                 }
 
@@ -489,27 +518,21 @@ export component ExtractPopup inherits Window {
                 }
             }
 
-            // Bottom Row: concise meta/toggle on left, glossy pill buttons on right
+            // Footer Row
             HorizontalLayout {
                 spacing: 8px;
                 alignment: space-between;
 
-                // Left side
-                if root.phase == 1 : HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-
-                    CheckBox {
-                        text: "Tutup otomatis";
-                        checked <=> root.auto-close;
-                        toggled => { root.toggle-auto-close(); }
-                    }
+                if root.phase == 1 : CheckBox {
+                    text: "Tutup otomatis";
+                    checked <=> root.auto-close;
+                    toggled => { root.toggle-auto-close(); }
                 }
 
                 if root.phase == 2 : Text {
                     text: root.progress-current-file != "" ? root.progress-current-file : "Menyiapkan…";
                     font-size: 11px;
-                    color: #8f9298;
+                    color: #8c919b;
                     overflow: elide;
                     min-width: 0px;
                     horizontal-stretch: 1;
@@ -521,36 +544,36 @@ export component ExtractPopup inherits Window {
                     height: 1px;
                 }
 
-                // Right side buttons
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
 
-                    if root.phase == 1 : PillButton {
-                        text: "Opsi →";
+                    if root.phase == 1 : ActionButton {
+                        text: "Opsi…";
                         clicked => { root.open-full-ui(); }
                     }
 
-                    if root.phase == 1 : PillButton {
-                        text: root.has-pending-journal ? "Lanjutkan →" : "Ekstrak →";
+                    if root.phase == 1 : ActionButton {
+                        text: root.has-pending-journal ? "Lanjutkan" : "Ekstrak";
                         primary: true;
+                        min-width: 92px;
                         enabled: root.can-start;
                         clicked => { root.start-extract(); }
                     }
 
-                    if root.phase == 2 : PillButton {
+                    if root.phase == 2 : ActionButton {
                         text: root.is-cancelling ? "Menyimpan…" : "Batal Aman";
                         enabled: !root.is-cancelling;
                         clicked => { root.cancel-or-close(); }
                     }
 
-                    if root.phase == 3 && root.can-open-folder : PillButton {
-                        text: "Buka Folder →";
+                    if root.phase == 3 && root.can-open-folder : ActionButton {
+                        text: "Buka Folder";
                         primary: root.result-kind == 1;
                         clicked => { root.open-output-folder(); }
                     }
 
-                    if root.phase == 3 || root.phase == 0 : PillButton {
+                    if root.phase == 3 || root.phase == 0 : ActionButton {
                         text: "Tutup";
                         clicked => { root.cancel-or-close(); }
                     }
@@ -561,21 +584,21 @@ export component ExtractPopup inherits Window {
 }
 
 // ============================================================================
-// Cohesive Sleek Dark-Matte Main Window (Start Menu or "Opsi →")
+// Clean Frameless Main Window (Brand Blue, Tight Grid Alignment)
 // ============================================================================
 export component MainWindow inherits Window {
     title: "MeltZip";
     icon: @image-url("icon.png");
     no-frame: true;
     preferred-width: 560px;
-    preferred-height: 490px;
+    preferred-height: 468px;
     min-width: 480px;
-    min-height: 420px;
-    background: #1c1d1f;
+    min-height: 400px;
+    background: #1a1c20;
 
     in-out property <angle> spin-angle: 0deg;
 
-    // Context menu & settings drawer
+    // Context menu & settings panel
     in-out property <bool> menu-installed: false;
     in-out property <string> menu-note: "";
     in-out property <bool> menu-note-is-error: false;
@@ -627,7 +650,7 @@ export component MainWindow inherits Window {
     in-out property <int> opt-overwrite-index: 0;
     in-out property <int> opt-threads-index: 0;
 
-    // Hero progress & result state
+    // Progress & result state
     in-out property <bool> is-running: false;
     in-out property <bool> is-cancelling: false;
     in-out property <bool> show-progress: false;
@@ -667,11 +690,10 @@ export component MainWindow inherits Window {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: @linear-gradient(180deg, #303134 0%, #232426 28%, #1b1c1e 75%, #151618 100%);
+        background: #1a1c20;
         border-width: 1px;
-        border-color: @linear-gradient(180deg, #54565c 0%, #2f3033 50%, #222326 100%);
+        border-color: #2f333a;
 
-        // Drag background surface
         TouchArea {
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
@@ -683,80 +705,96 @@ export component MainWindow inherits Window {
         VerticalLayout {
             spacing: 0px;
 
-            // Minimal Clean Header
+            // Clean Single-Line Header
             HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 16px;
-                padding-top: 16px;
+                padding-left: 18px;
+                padding-right: 12px;
+                padding-top: 12px;
                 padding-bottom: 12px;
                 spacing: 10px;
                 alignment: space-between;
 
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: 9px;
                     alignment: start;
 
-                    StarburstIcon {
-                        spinning: root.is-checking || root.is-running;
-                        spin-angle: root.spin-angle;
+                    Image {
+                        source: @image-url("icon.png");
+                        width: 24px;
+                        height: 24px;
+                        image-fit: contain;
+                        y: (parent.height - self.height) / 2;
                     }
 
                     Text {
                         text: "MeltZip";
-                        font-size: 18px;
+                        font-size: 15px;
                         font-weight: 600;
-                        color: #f4f5f7;
+                        color: #f2f4f7;
                         vertical-alignment: center;
                     }
 
-                    StatusChip {
-                        text: "v0.3.0";
+                    Text {
+                        text: "0.3.1";
+                        font-size: 11px;
+                        color: #6e737c;
+                        vertical-alignment: center;
+                    }
+
+                    if root.is-checking || root.is-running : BusyMark {
+                        spin-angle: root.spin-angle;
+                        y: (parent.height - self.height) / 2;
                     }
                 }
 
                 HorizontalLayout {
-                    spacing: 6px;
+                    spacing: 4px;
                     alignment: end;
 
-                    PillButton {
-                        text: root.show-advanced ? "Tutup Opsi" : "Pengaturan";
-                        height: 28px;
-                        min-width: 82px;
+                    ActionButton {
+                        text: root.show-advanced ? "Tutup Pengaturan" : "Pengaturan";
+                        height: 26px;
+                        min-width: 78px;
+                        y: (parent.height - self.height) / 2;
                         clicked => { root.show-advanced = !root.show-advanced; }
                     }
 
                     WinCtrlBtn {
                         symbol: "–";
+                        y: (parent.height - self.height) / 2;
                         clicked => { root.minimize-window(); }
                     }
 
                     WinCtrlBtn {
                         symbol: "×";
                         danger: true;
+                        y: (parent.height - self.height) / 2;
                         clicked => { root.close-window(); }
                     }
                 }
             }
 
-            // Scrollable Content
+            Rectangle {
+                height: 1px;
+                background: #272a30;
+            }
+
+            // Scrollable Body
             ScrollView {
                 vertical-stretch: 1;
                 content-width: self.visible-width;
 
                 VerticalLayout {
-                    padding-left: 20px;
-                    padding-right: 20px;
-                    padding-top: 4px;
-                    padding-bottom: 16px;
+                    padding: 18px;
                     spacing: 14px;
                     alignment: start;
 
-                    // Collapsible Settings Panel
+                    // Settings Panel (collapsed by default)
                     if root.show-advanced : Rectangle {
-                        border-radius: 14px;
-                        background: #232528cc;
+                        border-radius: 8px;
+                        background: #212429;
                         border-width: 1px;
-                        border-color: #3a3d42;
+                        border-color: #30343c;
 
                         VerticalLayout {
                             padding: 14px;
@@ -773,8 +811,8 @@ export component MainWindow inherits Window {
                                     vertical-alignment: center;
                                 }
 
-                                PillButton {
-                                    text: root.menu-installed ? "Menu Klasik: Aktif" : "Pasang Menu Klasik";
+                                ActionButton {
+                                    text: root.menu-installed ? "Hapus Menu Klasik" : "Pasang Menu Klasik";
                                     height: 28px;
                                     enabled: !root.is-running;
                                     clicked => { root.toggle-context-menu(); }
@@ -823,6 +861,7 @@ export component MainWindow inherits Window {
 
                             HorizontalLayout {
                                 spacing: 10px;
+                                padding-top: 2px;
 
                                 VerticalLayout {
                                     spacing: 4px;
@@ -831,7 +870,7 @@ export component MainWindow inherits Window {
                                     Text {
                                         text: "Jika file sudah ada";
                                         font-size: 11px;
-                                        color: #8f9298;
+                                        color: #8c919b;
                                     }
 
                                     ComboBox {
@@ -850,7 +889,7 @@ export component MainWindow inherits Window {
                                     Text {
                                         text: "Kecepatan vs ruang disk";
                                         font-size: 11px;
-                                        color: #8f9298;
+                                        color: #8c919b;
                                     }
 
                                     ComboBox {
@@ -865,44 +904,51 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Empty State (ultra-clean, matches dark matte aesthetic)
+                    // Empty State (calm, clean, centered)
                     if root.archive-path == "" : Rectangle {
-                        border-radius: 18px;
-                        background: #232528aa;
+                        border-radius: 8px;
+                        background: #202328;
                         border-width: 1px;
-                        border-color: #3f4247;
-                        height: 230px;
+                        border-color: #30343c;
+                        height: 224px;
 
                         VerticalLayout {
                             alignment: center;
-                            spacing: 12px;
+                            spacing: 10px;
                             padding: 24px;
+
+                            Image {
+                                source: @image-url("icon.png");
+                                width: 42px;
+                                height: 42px;
+                                image-fit: contain;
+                                x: (parent.width - self.width) / 2;
+                            }
 
                             Text {
                                 text: "Tarik file arsip ke sini";
-                                font-size: 20px;
+                                font-size: 16px;
                                 font-weight: 600;
-                                color: #f4f5f7;
+                                color: #f2f4f7;
                                 horizontal-alignment: center;
                             }
 
                             Text {
-                                text: "ZIP, 7z, RAR, TAR — hapus arsip asli bertahap tanpa makan ruang dobel";
+                                text: "ZIP, 7z, RAR, TAR  •  Ekstrak tanpa makan ruang dobel";
                                 font-size: 12px;
-                                color: #8c8f96;
+                                color: #8c919b;
                                 horizontal-alignment: center;
-                                wrap: word-wrap;
                             }
 
                             HorizontalLayout {
                                 alignment: center;
-                                padding-top: 6px;
+                                padding-top: 4px;
 
-                                PillButton {
-                                    text: "Pilih File Arsip →";
+                                ActionButton {
+                                    text: "Pilih File Arsip…";
                                     primary: true;
-                                    height: 36px;
-                                    min-width: 168px;
+                                    height: 34px;
+                                    min-width: 150px;
                                     enabled: !root.is-running && !root.dialog-open;
                                     clicked => { root.pick-archive(); }
                                 }
@@ -910,55 +956,64 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Selected File Header & Destination
+                    // Selected Archive & Destination Rows (aligned 56px label column)
                     if root.archive-path != "" : VerticalLayout {
                         spacing: 10px;
 
                         HorizontalLayout {
                             spacing: 10px;
-                            alignment: space-between;
 
-                            HorizontalLayout {
-                                spacing: 8px;
-                                horizontal-stretch: 1;
-                                min-width: 0px;
-
-                                Text {
-                                    text: root.archive-name != "" ? root.archive-name : root.archive-path;
-                                    font-size: 16px;
-                                    font-weight: 600;
-                                    color: #f4f5f7;
-                                    overflow: elide;
-                                    min-width: 0px;
-                                    vertical-alignment: center;
-                                }
-
-                                if root.report-format != "" : StatusChip {
-                                    text: root.report-format + (root.report-archive-size != "" ? " • " + root.report-archive-size : "");
-                                }
+                            Text {
+                                text: "File";
+                                width: 52px;
+                                font-size: 12px;
+                                color: #8c919b;
+                                vertical-alignment: center;
                             }
 
-                            HorizontalLayout {
-                                spacing: 6px;
+                            Text {
+                                text: root.archive-name != "" ? root.archive-name : root.archive-path;
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: #f2f4f7;
+                                overflow: elide;
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
 
-                                PillButton {
-                                    text: "Ganti";
-                                    height: 28px;
-                                    min-width: 62px;
-                                    enabled: !root.is-running && !root.dialog-open;
-                                    clicked => { root.pick-archive(); }
-                                }
+                            if root.report-format != "" : Text {
+                                text: root.report-format + (root.report-archive-size != "" ? "  •  " + root.report-archive-size : "");
+                                font-size: 11px;
+                                color: #8c919b;
+                                vertical-alignment: center;
+                            }
 
-                                WinCtrlBtn {
-                                    symbol: "×";
-                                    clicked => { root.clear-archive(); }
-                                }
+                            ActionButton {
+                                text: "Ganti";
+                                height: 28px;
+                                min-width: 58px;
+                                enabled: !root.is-running && !root.dialog-open;
+                                clicked => { root.pick-archive(); }
+                            }
+
+                            WinCtrlBtn {
+                                symbol: "×";
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.clear-archive(); }
                             }
                         }
 
-                        // Compact Destination Bar
                         HorizontalLayout {
-                            spacing: 8px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "Tujuan";
+                                width: 52px;
+                                font-size: 12px;
+                                color: #8c919b;
+                                vertical-alignment: center;
+                            }
 
                             LineEdit {
                                 text <=> root.output-dir;
@@ -970,23 +1025,7 @@ export component MainWindow inherits Window {
                                 accepted => { root.recheck(); }
                             }
 
-                            PillButton {
-                                text: "Di sini";
-                                height: 32px;
-                                min-width: 66px;
-                                enabled: !root.is-running && !root.has-pending-journal;
-                                clicked => { root.set-output-here(); }
-                            }
-
-                            PillButton {
-                                text: "Folder baru";
-                                height: 32px;
-                                min-width: 90px;
-                                enabled: !root.is-running && !root.has-pending-journal;
-                                clicked => { root.set-output-to-folder(); }
-                            }
-
-                            PillButton {
+                            ActionButton {
                                 text: "Ubah…";
                                 height: 32px;
                                 min-width: 68px;
@@ -995,28 +1034,55 @@ export component MainWindow inherits Window {
                             }
                         }
 
-                        // Action chips row
                         HorizontalLayout {
                             spacing: 8px;
-                            alignment: start;
 
-                            PillButton {
+                            Rectangle { width: 52px; height: 1px; }
+
+                            ActionButton {
+                                text: "Di sini";
+                                height: 28px;
+                                min-width: 62px;
+                                enabled: !root.is-running && !root.has-pending-journal;
+                                clicked => { root.set-output-here(); }
+                            }
+
+                            ActionButton {
+                                text: "Folder baru";
+                                height: 28px;
+                                min-width: 84px;
+                                enabled: !root.is-running && !root.has-pending-journal;
+                                clicked => { root.set-output-to-folder(); }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; height: 1px; }
+
+                            ActionButton {
                                 text: root.show-entries ? "Tutup Isi" : "Lihat Isi";
                                 height: 28px;
                                 enabled: root.has-report && !root.has-pending-journal && !root.is-running;
                                 clicked => { root.toggle-entries(); }
                             }
 
-                            PillButton {
-                                text: root.show-password-row ? "Sembunyikan Sandi" : "Sandi…";
+                            ActionButton {
+                                text: "Sandi";
                                 height: 28px;
+                                min-width: 58px;
                                 enabled: !root.is-running;
                                 clicked => { root.toggle-password-row(); }
                             }
                         }
 
                         if root.show-password-row : HorizontalLayout {
-                            spacing: 8px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "Sandi";
+                                width: 52px;
+                                font-size: 12px;
+                                color: #8c919b;
+                                vertical-alignment: center;
+                            }
 
                             LineEdit {
                                 text <=> root.password;
@@ -1029,18 +1095,18 @@ export component MainWindow inherits Window {
                                 accepted => { root.recheck(); }
                             }
 
-                            PillButton {
+                            ActionButton {
                                 text: "Cek";
                                 height: 32px;
-                                min-width: 62px;
+                                min-width: 68px;
                                 enabled: !root.is-running && !root.is-checking;
                                 clicked => { root.recheck(); }
                             }
                         }
                     }
 
-                    // Inspection Summary (clean typographic readout — zero card clutter!)
-                    if root.is-checking : GlowProgressBar {
+                    // Inspection Summary (clean tabular key-value strip — zero pill soup!)
+                    if root.is-checking : BrandProgressBar {
                         progress: 0.2;
                         right-label: "Memeriksa arsip…";
                     }
@@ -1058,25 +1124,52 @@ export component MainWindow inherits Window {
                             kind: 0;
                         }
 
-                        HorizontalLayout {
-                            spacing: 12px;
-                            alignment: start;
+                        Rectangle {
+                            border-radius: 7px;
+                            background: #202328;
+                            border-width: 1px;
+                            border-color: #2d3138;
 
-                            StatusChip {
-                                text: root.report-entries;
-                            }
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                padding-top: 10px;
+                                padding-bottom: 10px;
+                                spacing: 14px;
 
-                            StatusChip {
-                                text: "Ekstra " + root.report-extra-needed + " (biasa " + root.report-normal-needed + ")";
-                            }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text { text: "Isi"; font-size: 11px; color: #7e848f; }
+                                    Text { text: root.report-entries; font-size: 12px; font-weight: 600; color: #eaedf2; overflow: elide; }
+                                }
 
-                            StatusChip {
-                                text: root.report-fits-state == 1 ? "Disk cukup (" + root.report-free-space + ")"
-                                    : (root.report-fits-state == 2 ? "Disk tidak cukup" : "Tersedia " + root.report-free-space);
-                                text-color: root.report-fits-state == 1 ? #9ef5c8
-                                    : (root.report-fits-state == 2 ? #ffaaaa : #a6a9ae);
-                                chip-border: root.report-fits-state == 1 ? #2f7d58
-                                    : (root.report-fits-state == 2 ? #913636 : #484b50);
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text { text: "Ruang Ekstra"; font-size: 11px; color: #7e848f; }
+                                    Text { text: root.report-extra-needed; font-size: 12px; font-weight: 600; color: #4da9ff; overflow: elide; }
+                                }
+
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text { text: "Cara Biasa"; font-size: 11px; color: #7e848f; }
+                                    Text { text: root.report-normal-needed; font-size: 12px; font-weight: 600; color: #c9cdd4; overflow: elide; }
+                                }
+
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text { text: "Ruang Kosong"; font-size: 11px; color: #7e848f; }
+                                    Text {
+                                        text: root.report-free-space;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: root.report-fits-state == 2 ? #f5a6a6 : #eaedf2;
+                                        overflow: elide;
+                                    }
+                                }
                             }
                         }
 
@@ -1091,13 +1184,13 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Searchable Archive Contents Preview
+                    // Searchable Archive Contents
                     if root.show-entries : Rectangle {
-                        border-radius: 12px;
-                        background: #1a1b1d;
+                        border-radius: 7px;
+                        background: #16181b;
                         border-width: 1px;
-                        border-color: #34363b;
-                        height: 175px;
+                        border-color: #2e3239;
+                        height: 170px;
                         clip: true;
 
                         VerticalLayout {
@@ -1113,7 +1206,7 @@ export component MainWindow inherits Window {
                                 Text {
                                     text: root.is-listing ? "Membaca isi…" : root.list-summary;
                                     font-size: 11px;
-                                    color: #9a9da3;
+                                    color: #8c919b;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
                                 }
@@ -1122,14 +1215,14 @@ export component MainWindow inherits Window {
                                     text <=> root.list-filter;
                                     placeholder-text: "Cari file…";
                                     height: 26px;
-                                    width: 160px;
+                                    width: 156px;
                                     edited => { root.filter-entries(); }
                                 }
                             }
 
                             Rectangle {
                                 height: 1px;
-                                background: #2c2e33;
+                                background: #262930;
                             }
 
                             if !root.is-listing && root.list-error != "" : NoticeStrip {
@@ -1142,7 +1235,7 @@ export component MainWindow inherits Window {
 
                                 for row[idx] in root.entry-rows : Rectangle {
                                     height: 22px;
-                                    background: Math.mod(idx, 2) == 0 ? transparent : #212327;
+                                    background: Math.mod(idx, 2) == 0 ? transparent : #1d2025;
 
                                     HorizontalLayout {
                                         padding-left: 10px;
@@ -1150,9 +1243,9 @@ export component MainWindow inherits Window {
                                         spacing: 8px;
 
                                         Text {
-                                            text: (row.is-dir ? "[D] " : "") + (row.encrypted ? "[*] " : "") + row.name;
+                                            text: (row.is-dir ? "[DIR] " : "") + (row.encrypted ? "[LOCK] " : "") + row.name;
                                             font-size: 11px;
-                                            color: row.is-dir ? #8fe9c8 : #dfe2e6;
+                                            color: row.is-dir ? #6cb8ff : #dfe2e7;
                                             overflow: elide;
                                             min-width: 0px;
                                             vertical-alignment: center;
@@ -1163,7 +1256,7 @@ export component MainWindow inherits Window {
                                             text: row.size;
                                             width: 72px;
                                             font-size: 11px;
-                                            color: #8c8f96;
+                                            color: #8c919b;
                                             horizontal-alignment: right;
                                             vertical-alignment: center;
                                         }
@@ -1173,36 +1266,42 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    // Hero Progress Section (matches user's exact reference!)
+                    // Clean Progress Section (Brand Blue)
                     if root.show-progress : VerticalLayout {
-                        spacing: 10px;
+                        spacing: 8px;
 
                         HorizontalLayout {
-                            spacing: 2px;
-                            alignment: start;
+                            spacing: 8px;
+                            alignment: space-between;
 
-                            Text {
-                                text: root.percent-num;
-                                font-size: 46px;
-                                font-weight: 600;
-                                color: #f5f6f8;
-                                vertical-alignment: bottom;
+                            HorizontalLayout {
+                                spacing: 1px;
+                                alignment: start;
+
+                                Text {
+                                    text: root.percent-num;
+                                    font-size: 38px;
+                                    font-weight: 600;
+                                    color: #f4f6f9;
+                                    vertical-alignment: bottom;
+                                }
+
+                                VerticalLayout {
+                                    padding-bottom: 3px;
+                                    alignment: end;
+                                    Text {
+                                        text: "%";
+                                        font-size: 30px;
+                                        font-weight: 400;
+                                        color: #6f7580;
+                                    }
+                                }
                             }
-
-                            Text {
-                                text: "%";
-                                font-size: 40px;
-                                font-weight: 400;
-                                color: #777a80;
-                                vertical-alignment: bottom;
-                            }
-
-                            Rectangle { horizontal-stretch: 1; }
 
                             VerticalLayout {
                                 alignment: end;
                                 spacing: 2px;
-                                padding-bottom: 6px;
+                                padding-bottom: 4px;
 
                                 Text {
                                     text: root.progress-speed-text;
@@ -1215,13 +1314,13 @@ export component MainWindow inherits Window {
                                 Text {
                                     text: root.archive-shrink-text;
                                     font-size: 11px;
-                                    color: #8f9298;
+                                    color: #8c919b;
                                     horizontal-alignment: right;
                                 }
                             }
                         }
 
-                        GlowProgressBar {
+                        BrandProgressBar {
                             progress: root.progress-fraction;
                             completed: root.result-kind == 1;
                             show-error: root.result-kind == 3;
@@ -1231,7 +1330,7 @@ export component MainWindow inherits Window {
                         if root.progress-current-file != "" : Text {
                             text: root.progress-current-file;
                             font-size: 11px;
-                            color: #8c8f96;
+                            color: #8c919b;
                             overflow: elide;
                             min-width: 0px;
                         }
@@ -1244,42 +1343,42 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // Sleek Bottom Action Bar
             Rectangle {
                 height: 1px;
-                background: #2c2e33;
+                background: #272a30;
             }
 
+            // Crisp Bottom Footer
             HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
+                padding-left: 18px;
+                padding-right: 18px;
                 padding-top: 12px;
-                padding-bottom: 14px;
+                padding-bottom: 12px;
                 spacing: 10px;
 
                 Text {
                     text: "Arsip asli dihapus permanen setelah selesai ekstrak.";
                     font-size: 11px;
-                    color: #81848b;
+                    color: #7c828d;
                     vertical-alignment: center;
                     overflow: elide;
                     min-width: 0px;
                     horizontal-stretch: 1;
                 }
 
-                if root.can-open-folder && !root.is-running : PillButton {
-                    text: "Buka Folder →";
-                    height: 34px;
+                if root.can-open-folder && !root.is-running : ActionButton {
+                    text: "Buka Folder";
+                    height: 32px;
                     clicked => { root.open-output-folder(); }
                 }
 
-                PillButton {
+                ActionButton {
                     text: root.is-running
                         ? (root.is-cancelling ? "Menyimpan…" : "Batal Aman")
-                        : (root.has-pending-journal ? "Lanjutkan →" : "Ekstrak Sekarang →");
+                        : (root.has-pending-journal ? "Lanjutkan" : "Ekstrak Sekarang");
                     primary: !root.is-running;
-                    height: 34px;
-                    min-width: 142px;
+                    height: 32px;
+                    min-width: 128px;
                     enabled: root.is-running ? !root.is-cancelling : root.can-extract;
                     clicked => { root.extract-or-cancel(); }
                 }
@@ -1290,15 +1389,15 @@ export component MainWindow inherits Window {
     if root.is-drag-hover && !root.is-running : Rectangle {
         width: 100%;
         height: 100%;
-        background: #14171acc;
+        background: #141922cc;
         border-width: 2px;
-        border-color: #72fce2;
+        border-color: #248cf5;
 
         Text {
             text: "Lepaskan file arsip di sini";
-            font-size: 18px;
+            font-size: 16px;
             font-weight: 600;
-            color: #c6ff5e;
+            color: #e8f3ff;
             horizontal-alignment: center;
             vertical-alignment: center;
         }

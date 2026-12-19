@@ -90,8 +90,8 @@ fn apply_win11_rounded_frame(window: &slint::Window) {
         {
             let hwnd = win32.hwnd.get() as *mut core::ffi::c_void;
             let pref: i32 = DWMWCP_ROUND;
-            // Subtle graphite rim (COLORREF = 0x00BBGGRR) matching matte charcoal card.
-            let border_color: u32 = 0x0046_423E;
+            // Subtle slate rim (COLORREF = 0x00BBGGRR) matching #2f333a border.
+            let border_color: u32 = 0x003A_332F;
             // SAFETY: Valid Win32 `HWND` obtained from active winit window; attribute sizes match `u32`/`i32`.
             unsafe {
                 let _ = DwmSetWindowAttribute(

@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT"
 description = "Crash-safe, in-place archive extractor (ZIP, 7z, TAR, RAR) built in pure Rust"

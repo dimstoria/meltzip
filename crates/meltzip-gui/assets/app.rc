@@ -1,8 +1,8 @@
 1 ICON "icon.ico"
 
 1 VERSIONINFO
-FILEVERSION     0,3,0,0
-PRODUCTVERSION  0,3,0,0
+FILEVERSION     0,3,1,0
+PRODUCTVERSION  0,3,1,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          0x40004L
@@ -15,11 +15,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "DmsLabs"
             VALUE "FileDescription",  "MeltZip - In-Place Archive Extractor"
-            VALUE "FileVersion",      "0.3.0.0"
+            VALUE "FileVersion",      "0.3.1.0"
             VALUE "InternalName",     "meltzip-gui"
             VALUE "OriginalFilename", "meltzip-gui.exe"
             VALUE "ProductName",      "MeltZip"
-            VALUE "ProductVersion",   "0.3.0"
+            VALUE "ProductVersion",   "0.3.1"
         END
     END
     BLOCK "VarFileInfo"
