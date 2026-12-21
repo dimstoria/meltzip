@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an improvement, new format support, or UX idea for MeltZip
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What limitation or use case does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe how you would like this to work.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+      description: Any workarounds or alternative designs you thought about.
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context (optional)

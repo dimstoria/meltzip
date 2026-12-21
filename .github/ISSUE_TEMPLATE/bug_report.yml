@@ -1,0 +1,73 @@
+name: Bug report
+description: Report a bug, crash, or extraction issue in MeltZip
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please do **not** upload sensitive or private archives.
+
+  - type: input
+    id: version
+    attributes:
+      label: MeltZip version
+      placeholder: e.g. v0.3.1 (GUI or CLI)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface
+      options:
+        - Desktop GUI (Slint)
+        - CLI (meltzip.exe)
+        - Windows Explorer context menu
+    validations:
+      required: true
+
+  - type: dropdown
+    id: format
+    attributes:
+      label: Archive format
+      options:
+        - ZIP (.zip)
+        - 7z (.7z)
+        - TAR (.tar / .tar.gz / .tar.bz2 / .tar.xz / .tar.zst)
+        - RAR (.rar)
+        - Other / N/A
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows version & filesystem
+      placeholder: e.g. Windows 11 24H2, NTFS SSD
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `meltzip extract ...` or open in GUI
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output / Error message (optional)
+      render: shell
